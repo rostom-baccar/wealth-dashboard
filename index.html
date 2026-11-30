@@ -959,9 +959,9 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
 <div id="modal-overlay" class="modal-overlay">
   <div class="modal"><div class="modal-pad">
     <h3>Settings</h3>
-    <p class="hint">PEA / Livret from Finary · PEE &amp; Bourso LDDS set here.</p>
+    <p class="hint">PEA / Livret come from Drive’s finary-balances.json (Cursor syncs Finary → Drive). PEE &amp; Bourso LDDS set here.</p>
     <div id="modal-auto-block" class="finary-box" style="display:none"><div id="modal-auto-summary"></div></div>
-    <div id="modal-finary-waiting" class="finary-wait" style="display:none">No Finary balances on Drive yet. Refresh merges Drive’s finary-balances.json (updated when a sync writes it).</div>
+    <div id="modal-finary-waiting" class="finary-wait" style="display:none">No Finary balances on Drive yet. Ask Cursor to sync Finary, then Refresh.</div>
     <label for="modal-pee">PEE (Epsor) €</label>
     <input id="modal-pee" type="number" step="0.01">
     <label for="modal-ldds">Bourso LDDS staging €</label>
@@ -972,7 +972,7 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
     <p class="hint">Gemini notes are manual (Refresh check-in / Refresh note). Without a key: offline template only.</p>
     <label for="modal-export-url">Apps Script web app URL</label>
     <input id="modal-export-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
-    <p class="hint">Live Refresh. After WalletExport.gs changes: Deploy → New version.</p>
+    <p class="hint">Live Refresh pulls spend + staging + Drive Finary (Pages cannot log into Finary). After WalletExport.gs changes: Deploy → New version.</p>
     <div class="modal-actions">
       <button type="button" class="btn btn-primary" onclick="saveBalancesFromModal()">Save</button>
       <button type="button" class="btn" onclick="hideBalanceModal()">Cancel</button>
