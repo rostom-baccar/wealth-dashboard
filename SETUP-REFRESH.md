@@ -24,11 +24,13 @@ Status pills after Refresh show ages for Spend / Staging / Finary.
 
 ## Finary freshness
 
-The browser **cannot** log into Finary. Refresh uses Drive’s `finary-balances.json`.
+The browser **cannot** log into Finary (no MCP / OAuth from GitHub Pages). **Refresh** only merges Drive’s `finary-balances.json`.
 
-To refresh PEA / Livret numbers: ask Cursor to **sync Finary**, then click **Refresh**.
+Workflow:
+1. Ask Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
+2. Click **Refresh** on the dashboard so Apps Script merges the new file.
 
-If the Finary pill says **stale** (>36h), balances are still shown but need a Cursor sync.
+If the Finary pill says **stale** (>36h), balances are still shown but need a Cursor sync first.
 
 ## Cursor sync path (vault / full rebuild)
 
