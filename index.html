@@ -844,7 +844,7 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
             <input type="date" id="spend-cycle-end" onchange="onSpendCycleInput()">
           </label>
           <button type="button" class="btn btn-primary" id="spend-cycle-apply" onclick="applySpendCycleFromUI()" hidden>Apply</button>
-          <button type="button" class="btn" onclick="resetSpendCycleToAuto()" title="Use payslip history + month pattern">Auto</button>
+          <button type="button" class="btn" onclick="resetSpendCycleToAuto()" title="Payslip history, else 4th-last French business day (7th-last in December)">Auto</button>
           <span class="spend-cycle-hint" id="spend-cycle-hint"></span>
         </div>
         <aside class="spend-ai" aria-label="Spend commentary">
@@ -2742,11 +2742,40 @@ const PAYDAY_SEED_ISO = [
   '2023-04-26','2023-03-29','2023-02-24','2023-01-27','2022-12-22','2022-11-28',
   '2022-10-27',
 ];
-/** Median payday day-of-month from payslips (Dec is early). */
-const PAYDAY_MEDIAN_DOM = {
-  1: 27, 2: 24, 3: 27, 4: 27, 5: 27, 6: 26,
-  7: 28, 8: 28, 9: 26, 10: 28, 11: 26, 12: 22,
-};
+/**
+ * Payslips land on the Nth-last French business day of the month:
+ * 3rd-last through 2025, 4th-last since 2026, 7th-last in December.
+ */
+const PAYDAY_NTH_LAST_BD = 4;
+const PAYDAY_NTH_LAST_BD_DECEMBER = 7;
+
+function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+
+function frenchHolidayKeys(y) {
+  const e = easterSunday(y);
+  const plus = n => new Date(y, e.getMonth(), e.getDate() + n);
+  return new Set([
+    new Date(y, 0, 1), plus(1), new Date(y, 4, 1), new Date(y, 4, 8), plus(39), plus(50),
+    new Date(y, 6, 14), new Date(y, 7, 15), new Date(y, 10, 1), new Date(y, 10, 11), new Date(y, 11, 25),
+  ].map(toISODateLocal));
+}
+
+function isFrenchBusinessDay(d) {
+  const wd = d.getDay();
+  if (wd === 0 || wd === 6) return false;
+  return !frenchHolidayKeys(d.getFullYear()).has(toISODateLocal(d));
+}
 const LS_SPEND_CYCLE = 'dashboard_spend_cycle';
 const LS_PAYDAYS_EXTRA = 'dashboard_paydays_extra';
 
@@ -2798,18 +2827,22 @@ function clearSpendCycleOverride() {
   try { localStorage.removeItem(LS_SPEND_CYCLE); } catch (_) {}
 }
 
-/** Snap to previous Fri if the target lands on a weekend. */
-function snapBusinessDay(y, monthIndex0, day) {
-  const last = new Date(y, monthIndex0 + 1, 0).getDate();
-  let d = new Date(y, monthIndex0, Math.min(Math.max(1, day), last));
-  if (d.getDay() === 0) d.setDate(d.getDate() - 2);
-  else if (d.getDay() === 6) d.setDate(d.getDate() - 1);
-  return startOfLocalDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
+function nthLastBusinessDay(y, monthIndex0, n) {
+  const d = new Date(y, monthIndex0 + 1, 0);
+  let count = 0;
+  while (d.getMonth() === monthIndex0) {
+    if (isFrenchBusinessDay(d)) {
+      count += 1;
+      if (count === n) return startOfLocalDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    }
+    d.setDate(d.getDate() - 1);
+  }
+  return startOfLocalDay(y, monthIndex0 + 1, 1);
 }
 
 function predictPaydayInMonth(y, monthIndex0) {
-  const dom = PAYDAY_MEDIAN_DOM[monthIndex0 + 1] || 27;
-  return snapBusinessDay(y, monthIndex0, dom);
+  const n = monthIndex0 === 11 ? PAYDAY_NTH_LAST_BD_DECEMBER : PAYDAY_NTH_LAST_BD;
+  return nthLastBusinessDay(y, monthIndex0, n);
 }
 
 function knownPaydayDates() {
