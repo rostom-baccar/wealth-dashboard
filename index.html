@@ -209,6 +209,19 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .spend-cycle-arrow{color:var(--muted);padding-bottom:8px;font-size:14px}
 .spend-cycle-hint{font-size:12px;color:var(--muted);padding-bottom:6px;flex:1 1 12rem}
 .spend-cycle-bar .btn{margin:0}
+.paydays-list{
+  flex-basis:100%;list-style:none;display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(9.5rem,1fr));gap:6px;
+  margin:4px 0 0;padding:0;
+}
+.paydays-list[hidden]{display:none}
+.paydays-list li{
+  display:flex;justify-content:space-between;gap:8px;
+  padding:6px 10px;border-radius:10px;border:1px solid var(--line);
+  background:rgba(7,13,22,.45);font-size:13px;
+}
+.paydays-list li span{color:var(--muted);font-size:12px}
+.paydays-list li.next{border-color:var(--gold);color:var(--gold)}
 .chart-toolbar{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
@@ -845,7 +858,9 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
           </label>
           <button type="button" class="btn btn-primary" id="spend-cycle-apply" onclick="applySpendCycleFromUI()" hidden>Apply</button>
           <button type="button" class="btn" onclick="resetSpendCycleToAuto()" title="Payslip history, else 4th-last French business day (7th-last in December)">Auto</button>
+          <button type="button" class="btn" id="paydays-toggle" onclick="toggleFuturePaydays()" aria-expanded="false">Upcoming paydays</button>
           <span class="spend-cycle-hint" id="spend-cycle-hint"></span>
+          <ul class="paydays-list" id="paydays-list" hidden></ul>
         </div>
         <aside class="spend-ai" aria-label="Spend commentary">
           <div class="ai-brief spend-ai-brief" id="spend-ai-box">
@@ -2949,6 +2964,45 @@ function syncSpendCycleUI(cycle = resolveSpendCycle()) {
         ? 'from payslips'
         : (cycle.source === 'mixed' ? 'payslip + predicted next' : 'predicted from pattern'));
     hint.textContent = `${cycle.label} · ${src}`;
+  }
+}
+
+function upcomingPaydays(count = 12, asOf = new Date()) {
+  const today = startOfLocalDay(asOf.getFullYear(), asOf.getMonth() + 1, asOf.getDate());
+  const out = [];
+  let y = today.getFullYear();
+  let m = today.getMonth();
+  while (out.length < count) {
+    const d = predictPaydayInMonth(y, m);
+    if (d >= today) out.push(d);
+    m += 1;
+    if (m > 11) { m = 0; y += 1; }
+  }
+  return out;
+}
+
+function renderFuturePaydays() {
+  const list = document.getElementById('paydays-list');
+  if (!list) return;
+  const today = startOfLocalDay(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
+  list.innerHTML = upcomingPaydays().map((d, i) => {
+    const days = Math.round((d - today) / 86400000);
+    const when = days === 0 ? 'today' : `in ${days}d`;
+    const label = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    return `<li class="${i === 0 ? 'next' : ''}">${label}<span>${when}</span></li>`;
+  }).join('');
+}
+
+function toggleFuturePaydays() {
+  const list = document.getElementById('paydays-list');
+  const btn = document.getElementById('paydays-toggle');
+  if (!list) return;
+  const show = list.hidden;
+  if (show) renderFuturePaydays();
+  list.hidden = !show;
+  if (btn) {
+    btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    btn.textContent = show ? 'Hide paydays' : 'Upcoming paydays';
   }
 }
 
