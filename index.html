@@ -194,6 +194,21 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-perf strong.flat{color:var(--muted)}
 .wealth-history .chart-wrap{height:280px}
 .wealth-history .chart-pane[data-pane="existing"] .chart-wrap[hidden]{display:none!important}
+.spend-cycle-bar{
+  display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;
+  margin:0 0 14px;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(16,28,44,.55);
+}
+.spend-cycle-field{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.spend-cycle-field input[type=date]{
+  font:inherit;font-size:13px;letter-spacing:0;text-transform:none;font-weight:500;
+  color:var(--text);background:rgba(7,13,22,.55);border:1px solid var(--line);
+  border-radius:10px;padding:7px 10px;min-width:9.5rem;
+}
+.spend-cycle-field input[type=date]:focus{outline:none;border-color:var(--aegean);box-shadow:0 0 0 3px rgba(126,160,211,.15)}
+.spend-cycle-arrow{color:var(--muted);padding-bottom:8px;font-size:14px}
+.spend-cycle-hint{font-size:12px;color:var(--muted);padding-bottom:6px;flex:1 1 12rem}
+.spend-cycle-bar .btn{margin:0}
 .chart-toolbar{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
@@ -686,7 +701,7 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
           <button type="button" class="hero-perf" id="hero-perf" hidden
             title="Calendar-month wallet income − spend — same as Spend. Click to open This month."
             onclick="goThisMonth()">
-            <span class="hero-perf-lbl">Surplus this month</span>
+            <span class="hero-perf-lbl">Surplus this cycle</span>
             <strong class="blur-val flat" id="hero-perf-surplus">—</strong>
           </button>
         </div>
@@ -813,11 +828,25 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
       <div class="fold-head">
         <button type="button" class="fold-tog" aria-label="Collapse section" aria-expanded="true" onclick="toggleFold('spend-cashflow')">▼</button>
         <div class="section-head">
-          <h2>This month</h2>
+          <h2>This cycle</h2>
           <p id="cashflow-sub"></p>
         </div>
       </div>
       <div class="fold-body">
+        <div class="spend-cycle-bar" aria-label="Pay cycle">
+          <label class="spend-cycle-field">
+            <span>From payday</span>
+            <input type="date" id="spend-cycle-start" onchange="onSpendCycleInput()">
+          </label>
+          <span class="spend-cycle-arrow" aria-hidden="true">→</span>
+          <label class="spend-cycle-field">
+            <span>Next payday</span>
+            <input type="date" id="spend-cycle-end" onchange="onSpendCycleInput()">
+          </label>
+          <button type="button" class="btn btn-primary" id="spend-cycle-apply" onclick="applySpendCycleFromUI()" hidden>Apply</button>
+          <button type="button" class="btn" onclick="resetSpendCycleToAuto()" title="Use payslip history + month pattern">Auto</button>
+          <span class="spend-cycle-hint" id="spend-cycle-hint"></span>
+        </div>
         <aside class="spend-ai" aria-label="Spend commentary">
           <div class="ai-brief spend-ai-brief" id="spend-ai-box">
             <div class="doing-ai-head">
@@ -2611,7 +2640,7 @@ function renderHero() {
     }
   }
 
-  // Surplus = calendar-month wallet net (same as Spend). Not the vs-window split.
+  // Surplus = pay-cycle wallet net (same as Spend). Not the vs-window split.
   const surplus = monthSurplus(STATE.transactions);
   const perfEl = document.getElementById('hero-perf');
   const surplusEl = document.getElementById('hero-perf-surplus');
@@ -2702,17 +2731,238 @@ function renderHeroMixBar(el) {
   bar?.addEventListener('mouseleave', clearHot);
 }
 
-function monthBucket(txs) {
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
+/** Historical Agensi paydays (DD/MM/YYYY → ISO), newest first in the CSV. */
+const PAYDAY_SEED_ISO = [
+  '2026-11-25','2026-10-27','2026-09-25','2026-08-26','2026-07-28','2026-06-25',
+  '2026-05-26','2026-04-27','2026-03-26','2026-02-24','2026-01-27','2025-12-22',
+  '2025-11-26','2025-10-29','2025-09-26','2025-08-27','2025-07-29','2025-06-26',
+  '2025-05-28','2025-04-28','2025-03-27','2025-02-26','2025-01-29','2024-12-20',
+  '2024-11-27','2024-10-29','2024-09-26','2024-08-28','2024-07-29','2024-06-26',
+  '2024-05-29','2023-09-30','2023-08-29','2023-07-27','2023-06-28','2023-05-26',
+  '2023-04-26','2023-03-29','2023-02-24','2023-01-27','2022-12-22','2022-11-28',
+  '2022-10-27',
+];
+/** Median payday day-of-month from payslips (Dec is early). */
+const PAYDAY_MEDIAN_DOM = {
+  1: 27, 2: 24, 3: 27, 4: 27, 5: 27, 6: 26,
+  7: 28, 8: 28, 9: 26, 10: 28, 11: 26, 12: 22,
+};
+const LS_SPEND_CYCLE = 'dashboard_spend_cycle';
+const LS_PAYDAYS_EXTRA = 'dashboard_paydays_extra';
+
+function parseISODateLocal(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return startOfLocalDay(+m[1], +m[2], +m[3]);
+}
+
+function toISODateLocal(d) {
+  if (!(d instanceof Date) || isNaN(+d)) return '';
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function loadExtraPaydays() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_PAYDAYS_EXTRA) || '[]');
+    return Array.isArray(raw) ? raw.filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s)) : [];
+  } catch (_) { return []; }
+}
+
+function rememberPaydayISO(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return;
+  if (PAYDAY_SEED_ISO.includes(iso)) return;
+  const extra = loadExtraPaydays();
+  if (extra.includes(iso)) return;
+  extra.push(iso);
+  try { localStorage.setItem(LS_PAYDAYS_EXTRA, JSON.stringify(extra)); } catch (_) {}
+}
+
+function loadSpendCycleOverride() {
+  try {
+    const o = JSON.parse(localStorage.getItem(LS_SPEND_CYCLE) || 'null');
+    if (!o?.start || !o?.end) return null;
+    const start = parseISODateLocal(o.start);
+    const end = parseISODateLocal(o.end);
+    if (!start || !end || !(end > start)) return null;
+    return { start, end, startIso: o.start, endIso: o.end };
+  } catch (_) { return null; }
+}
+
+function saveSpendCycleOverride(startIso, endIso) {
+  try {
+    localStorage.setItem(LS_SPEND_CYCLE, JSON.stringify({ start: startIso, end: endIso }));
+  } catch (_) {}
+}
+
+function clearSpendCycleOverride() {
+  try { localStorage.removeItem(LS_SPEND_CYCLE); } catch (_) {}
+}
+
+/** Snap to previous Fri if the target lands on a weekend. */
+function snapBusinessDay(y, monthIndex0, day) {
+  const last = new Date(y, monthIndex0 + 1, 0).getDate();
+  let d = new Date(y, monthIndex0, Math.min(Math.max(1, day), last));
+  if (d.getDay() === 0) d.setDate(d.getDate() - 2);
+  else if (d.getDay() === 6) d.setDate(d.getDate() - 1);
+  return startOfLocalDay(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
+function predictPaydayInMonth(y, monthIndex0) {
+  const dom = PAYDAY_MEDIAN_DOM[monthIndex0 + 1] || 27;
+  return snapBusinessDay(y, monthIndex0, dom);
+}
+
+function knownPaydayDates() {
+  const set = new Set([...PAYDAY_SEED_ISO, ...loadExtraPaydays()]);
+  return [...set]
+    .map(parseISODateLocal)
+    .filter(Boolean)
+    .sort((a, b) => a - b);
+}
+
+function predictNextPaydayAfter(afterDate) {
+  let y = afterDate.getFullYear();
+  let m = afterDate.getMonth();
+  for (let i = 0; i < 18; i++) {
+    const cand = predictPaydayInMonth(y, m);
+    if (cand > afterDate) return cand;
+    m += 1;
+    if (m > 11) { m = 0; y += 1; }
+  }
+  const fallback = new Date(afterDate);
+  fallback.setDate(fallback.getDate() + 30);
+  return startOfLocalDay(fallback.getFullYear(), fallback.getMonth() + 1, fallback.getDate());
+}
+
+/**
+ * Spend window = payday → next payday [start, end).
+ * Override dates in Settings / Spend bar win until the cycle rolls past `end`.
+ */
+function resolveSpendCycle(asOf = new Date()) {
+  const today = startOfLocalDay(
+    asOf.getFullYear(), asOf.getMonth() + 1, asOf.getDate()
+  );
+  const override = loadSpendCycleOverride();
+  if (override) {
+    if (today < override.end) {
+      return {
+        start: override.start,
+        end: override.end,
+        source: 'manual',
+        label: formatSpendCycleLabel(override.start, override.end),
+      };
+    }
+    clearSpendCycleOverride();
+  }
+
+  const known = knownPaydayDates();
+  let start = null;
+  for (const p of known) {
+    if (p <= today) start = p;
+  }
+  if (!start) {
+    // Walk back up to a year of predictions.
+    let y = today.getFullYear();
+    let m = today.getMonth();
+    for (let i = 0; i < 14 && !start; i++) {
+      const cand = predictPaydayInMonth(y, m);
+      if (cand <= today) start = cand;
+      m -= 1;
+      if (m < 0) { m = 11; y -= 1; }
+    }
+  }
+  if (!start) {
+    start = startOfLocalDay(today.getFullYear(), today.getMonth() + 1, 1);
+  }
+
+  let end = null;
+  for (const p of known) {
+    if (p > start) { end = p; break; }
+  }
+  if (!end) end = predictNextPaydayAfter(start);
+  // If we're still before `start` somehow, keep a sane window.
+  if (!(end > start)) end = predictNextPaydayAfter(start);
+
+  const source = known.some(p => +p === +start) && known.some(p => +p === +end)
+    ? 'history'
+    : (known.some(p => +p === +start) ? 'mixed' : 'predicted');
+  return {
+    start,
+    end,
+    source,
+    label: formatSpendCycleLabel(start, end),
+  };
+}
+
+function formatSpendCycleLabel(start, end) {
+  const last = new Date(end.getTime() - 1);
+  const a = start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const b = last.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${a} → ${b}`;
+}
+
+function syncSpendCycleUI(cycle = resolveSpendCycle()) {
+  const startEl = document.getElementById('spend-cycle-start');
+  const endEl = document.getElementById('spend-cycle-end');
+  const hint = document.getElementById('spend-cycle-hint');
+  const applyBtn = document.getElementById('spend-cycle-apply');
+  if (startEl && document.activeElement !== startEl) startEl.value = toISODateLocal(cycle.start);
+  if (endEl && document.activeElement !== endEl) endEl.value = toISODateLocal(cycle.end);
+  if (applyBtn) applyBtn.hidden = true;
+  if (hint) {
+    const src = cycle.source === 'manual'
+      ? 'manual dates'
+      : (cycle.source === 'history'
+        ? 'from payslips'
+        : (cycle.source === 'mixed' ? 'payslip + predicted next' : 'predicted from pattern'));
+    hint.textContent = `${cycle.label} · ${src}`;
+  }
+}
+
+function onSpendCycleInput() {
+  const applyBtn = document.getElementById('spend-cycle-apply');
+  if (applyBtn) applyBtn.hidden = false;
+}
+
+function applySpendCycleFromUI() {
+  const startIso = (document.getElementById('spend-cycle-start')?.value || '').trim();
+  const endIso = (document.getElementById('spend-cycle-end')?.value || '').trim();
+  const start = parseISODateLocal(startIso);
+  const end = parseISODateLocal(endIso);
+  if (!start || !end || !(end > start)) {
+    const hint = document.getElementById('spend-cycle-hint');
+    if (hint) hint.textContent = 'Pick a from-date before next payday.';
+    return;
+  }
+  saveSpendCycleOverride(startIso, endIso);
+  rememberPaydayISO(startIso);
+  rememberPaydayISO(endIso);
+  clearAiCache();
+  renderAll(STATE.transactions);
+  setCheckinStatus('Pay cycle changed · refresh check-in', 'warn');
+  if (typeof setSpendAiStatus === 'function') setSpendAiStatus('Pay cycle changed · refresh note', 'warn');
+}
+
+function resetSpendCycleToAuto() {
+  clearSpendCycleOverride();
+  clearAiCache();
+  renderAll(STATE.transactions);
+  setCheckinStatus('Pay cycle auto · refresh check-in', 'warn');
+}
+
+function isProgressBarTx(t) {
+  return t?.category === 'Month progress bar' || t?.category === 'Month progress bar compensation';
+}
+
+/** Payday→payday bucket (replaces calendar month for Spend). */
+function monthBucket(txs, asOf = new Date()) {
+  const { start, end } = resolveSpendCycle(asOf);
   return (txs || []).filter(t =>
-    t?.date &&
-    t.date.getFullYear() === y && t.date.getMonth() === m &&
-    t.category !== 'Month progress bar' && t.category !== 'Month progress bar compensation'
+    t?.date && t.date >= start && t.date < end && !isProgressBarTx(t)
   );
 }
 
-/** Calendar-month wallet income − spend — same net as Spend → This month. */
+/** Wallet income − spend for the current pay cycle — same net as Spend → This cycle. */
 function monthSurplus(txs) {
   const month = monthBucket(txs);
   const inc = month.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
@@ -2721,6 +2971,8 @@ function monthSurplus(txs) {
 }
 
 function renderCashflow(txs) {
+  const cycle = resolveSpendCycle();
+  syncSpendCycleUI(cycle);
   const { month, inc, exp, net } = monthSurplus(txs);
   const incomeTxs = month.filter(isIncomeTx);
   const elInc = document.getElementById('stat-inc');
@@ -2731,7 +2983,11 @@ function renderCashflow(txs) {
   elNet.textContent = (net >= 0 ? '+' : '−') + fmt(net);
   elNet.className = 'stat-val blur-val ' + (net >= 0 ? 'pos' : 'neg');
   const cashSub = document.getElementById('cashflow-sub');
-  if (cashSub) cashSub.textContent = month.length ? `${month.length} movements` : '';
+  if (cashSub) {
+    cashSub.textContent = month.length
+      ? `${month.length} movements · ${cycle.label}`
+      : cycle.label;
+  }
 
   const incByCat = {};
   incomeTxs.forEach(t => {
@@ -2746,7 +3002,7 @@ function renderCashflow(txs) {
         incSorted.map(([name, amt]) =>
           `<div class="inc-chip"><span>${name}</span><strong class="blur-val">+${fmt(amt)}</strong></div>`
         ).join('')
-      : '<p style="color:var(--muted);font-size:13px">No income logged this month.</p>';
+      : '<p style="color:var(--muted);font-size:13px">No income logged this cycle.</p>';
   }
 
   const cats = {};
@@ -2763,7 +3019,7 @@ function renderCashflow(txs) {
         <div class="cat-track"><div class="cat-fill" style="width:${Math.round(amt / max * 100)}%"></div></div>
         <span class="cat-amt blur-val">${fmt(amt)}</span>
       </div>`).join('')
-    : '<p style="color:var(--muted);font-size:13px">No expenses this month yet.</p>';
+    : '<p style="color:var(--muted);font-size:13px">No expenses this cycle yet.</p>';
 
   const rows = txs
     .filter(t => t.category !== 'Month progress bar' && t.category !== 'Month progress bar compensation')
@@ -2808,7 +3064,7 @@ function startOfLocalDay(y, m, d) {
  * Port of Food & Groceries sheet SQL (sql.html):
  * daily_budget, avg_daily_spending, dynamic_offset, daily_offset,
  * dynamic_daily_budget, money_spent_today, budget_progress, days_remaining.
- * Period = current calendar month [1st, next 1st) so live Spend stays month-aligned.
+ * Period = current pay cycle [payday, next payday).
  */
 function computeFoodGroceriesMetrics(txs, budgets, asOf = new Date()) {
   const budget = (budgets || []).find(b =>
@@ -2821,10 +3077,11 @@ function computeFoodGroceriesMetrics(txs, budgets, asOf = new Date()) {
       .filter(Boolean)
   );
 
-  const { y, m, d: todayDay } = parisYmd(asOf);
-  const periodStart = startOfLocalDay(y, m, 1);
-  const periodEnd = startOfLocalDay(m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1, 1); // exclusive
+  const cycle = resolveSpendCycle(asOf);
+  const periodStart = cycle.start;
+  const periodEnd = cycle.end; // exclusive
   const lastDayInclusive = new Date(periodEnd.getTime() - 1);
+  const { y, m, d: todayDay } = parisYmd(asOf);
   const todayStart = startOfLocalDay(y, m, todayDay);
   const analysisDate = todayStart < periodStart
     ? periodStart
@@ -3119,11 +3376,17 @@ function savingsByMonth(txs) {
   return Object.keys(map).sort().map(k => ({ key: k, saved: map[k].inc - map[k].exp, inc: map[k].inc, exp: map[k].exp }));
 }
 function expectedPeaThisMonth(txs) {
+  const cycle = resolveSpendCycle();
   const month = monthBucket(txs || []);
   const exp = month.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
   const inc = month.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
-  const day = new Date().getDate();
-  const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  const msDay = 86400000;
+  const daysInMonth = Math.max(1, Math.round((cycle.end - cycle.start) / msDay));
+  const today = startOfLocalDay(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
+  const day = Math.min(
+    daysInMonth,
+    Math.max(1, Math.floor((today - cycle.start) / msDay) + 1)
+  );
   const pace = day > 0 ? exp / day : 0;
   const projectedSpend = pace * daysInMonth;
   const stagingTarget = (STATE.peaMonthly || 700) + 200;
@@ -4717,13 +4980,9 @@ function categoryTotals(txs) {
 }
 
 function prevMonthBucket(txs) {
-  const now = new Date();
-  const y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
-  const m = now.getMonth() === 0 ? 11 : now.getMonth() - 1;
-  return (txs || []).filter(t =>
-    t.date.getFullYear() === y && t.date.getMonth() === m &&
-    t.category !== 'Month progress bar' && t.category !== 'Month progress bar compensation'
-  );
+  const cur = resolveSpendCycle();
+  const asOfPrev = new Date(cur.start.getTime() - 1);
+  return monthBucket(txs, asOfPrev);
 }
 
 function mapTxShort(t) {
@@ -4919,9 +5178,13 @@ function buildCheckinDossier(txs) {
   const portfolioLikelyDominant = peaDelta != null
     && Math.abs(peaDelta) >= Math.max(250, Math.abs(controllable) * 1.25);
 
+  const cycle = resolveSpendCycle();
   return {
     today: localDayStr(new Date()),
     heroVsMode,
+    spendCycleLabel: cycle.label,
+    spendCycleStart: toISODateLocal(cycle.start),
+    spendCycleEnd: toISODateLocal(cycle.end),
     tax, heldYrs, exp, inc, prevExp, prevInc, pace, hero, livretGap, boosts,
     perfSplit,
     catNow: catNow.slice(0, 14),
@@ -4943,7 +5206,7 @@ function buildCheckinDossier(txs) {
       wealthDeltaPct: hero && hero.pct != null ? +hero.pct.toFixed(2) : null,
       vs: hero?.baseline?.label || perfSplit?.windowLabel || null,
       baselineWhen: hero?.baseline?.when || perfSplit?.windowWhen || null,
-      note: 'Hero shows calendar-month surplus = householdNetThisMonthEur (same as Spend). PEA figures are real PEA balance moves, not NWΔ − wallet residual.',
+      note: 'Hero surplus = householdNetThisMonthEur for the current pay cycle (payday→next), same as Spend. PEA figures are real PEA balance moves, not NWΔ − wallet residual.',
       controllablePerfEur: controllable,
       peaDeltaEur: peaDelta,
       peaFundedEur: peaFunded,
@@ -4953,7 +5216,7 @@ function buildCheckinDossier(txs) {
       spendThisMonthEur: Math.round(exp),
       unbudgetedSpendThisMonthEur: Math.round(unbudgetedSpendTotal),
       portfolioMoveLikelyDominatesWealthChange: portfolioLikelyDominant,
-      reading: 'Lead with calendar-month surplus (householdNetThisMonthEur). For investments use peaDeltaEur / peaMarkToMarketEur — never invent a residual “markets” plug.',
+      reading: 'Lead with pay-cycle surplus (householdNetThisMonthEur). For investments use peaDeltaEur / peaMarkToMarketEur — never invent a residual “markets” plug.',
     },
     accounts: {
       netWorth: Math.round(netWorth()),
@@ -5022,11 +5285,14 @@ function buildCheckinPrompt(ctx) {
 
   const dossier = {
     asOf: ctx.today,
+    payCycle: ctx.spendCycleLabel || null,
+    payCycleStart: ctx.spendCycleStart || null,
+    payCycleEndExclusive: ctx.spendCycleEnd || null,
     viewerHeadline: wealthLine,
     wealthDecomposition: ctx.wealthDecomposition,
     accounts: ctx.accounts,
-    cashflowThisMonth: { income: Math.round(ctx.inc), spend: Math.round(ctx.exp), saved: Math.round(ctx.inc - ctx.exp) },
-    cashflowLastMonth: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
+    cashflowThisCycle: { income: Math.round(ctx.inc), spend: Math.round(ctx.exp), saved: Math.round(ctx.inc - ctx.exp) },
+    cashflowPreviousCycle: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
     expectedPeaIfPaceHolds: Math.round(ctx.pace.expectedToPea),
     stagingTarget: Math.round(ctx.pace.stagingTarget),
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),
@@ -5315,11 +5581,14 @@ async function forceAiRefresh() {
 function spendAiCacheKey() { return 'dashboard_ai_spend_v1'; }
 
 function spendDataFingerprint() {
+  const cycle = resolveSpendCycle();
   const month = monthBucket(STATE.transactions || []);
   let sum = 0;
   month.forEach(t => { sum += Math.abs(+t.amount || 0); });
   return [
-    parisMonthKey(),
+    toISODateLocal(cycle.start),
+    toISODateLocal(cycle.end),
+    cycle.source,
     month.length,
     Math.round(sum),
     (STATE.budgets || []).length,
@@ -5371,8 +5640,8 @@ function localSpendText(ctx) {
   const over = (ctx.budgetRows || []).filter(b => b.over > 0).slice(0, 2);
   const unb = (ctx.unbudgetedCats || []).slice(0, 2);
   const bits = [
-    `This month you've spent **${fmt(ctx.exp)}** against **${fmt(ctx.inc)}** in — surplus **${fmtDelta(saved, null)}**` +
-    (ctx.prevExp != null ? ` (last month spend was **${fmt(ctx.prevExp)}**)` : '') + '.',
+    `This cycle (${ctx.spendCycleLabel || 'payday → payday'}) you've spent **${fmt(ctx.exp)}** against **${fmt(ctx.inc)}** in — surplus **${fmtDelta(saved, null)}**` +
+    (ctx.prevExp != null ? ` (previous cycle spend was **${fmt(ctx.prevExp)}**)` : '') + '.',
   ];
   if (top) bits.push(` Biggest buckets: ${top}.`);
   if (over.length) {
@@ -5394,24 +5663,26 @@ function localSpendText(ctx) {
 function buildSpendPrompt(ctx) {
   const dossier = {
     asOf: ctx.today,
-    month: parisMonthKey(),
-    cashflowThisMonth: {
+    payCycle: ctx.spendCycleLabel || null,
+    payCycleStart: ctx.spendCycleStart || null,
+    payCycleEndExclusive: ctx.spendCycleEnd || null,
+    cashflowThisCycle: {
       income: Math.round(ctx.inc),
       spend: Math.round(ctx.exp),
       surplus: Math.round(ctx.inc - ctx.exp),
     },
-    cashflowLastMonth: {
+    cashflowPreviousCycle: {
       income: Math.round(ctx.prevInc),
       spend: Math.round(ctx.prevExp),
       surplus: Math.round(ctx.prevInc - ctx.prevExp),
     },
-    categoriesThisMonth: (ctx.catNow || []).slice(0, 14).map(c => ({
+    categoriesThisCycle: (ctx.catNow || []).slice(0, 14).map(c => ({
       name: c.name, eur: Math.round(c.amount),
     })),
-    unusualSpendVsLastMonth: (ctx.unusualCats || []).slice(0, 8).map(c => ({
+    unusualSpendVsPreviousCycle: (ctx.unusualCats || []).slice(0, 8).map(c => ({
       name: c.name,
       eur: Math.round(c.amount),
-      lastMonthEur: Math.round(c.prevAmt),
+      lastCycleEur: Math.round(c.prevAmt),
       deltaEur: Math.round(c.delta),
     })),
     categoriesNotOnAnyBudget: (ctx.unbudgetedCats || []).slice(0, 8),
@@ -5425,17 +5696,17 @@ function buildSpendPrompt(ctx) {
     largestExpenses: (ctx.topExpenses || []).slice(0, 12),
     expensesWithMemos: (ctx.memoExpenses || []).slice(0, 12),
     labeledMoneyMovements: (ctx.labeledAnchors || []).slice(0, 10),
-    moneySystem: 'Goal: protect monthly surplus → Bourso LDDS staging → Livret €8k floor → PEA. Comment on spending only.',
+    moneySystem: 'Goal: protect cycle surplus → Bourso LDDS staging → Livret €8k floor → PEA. Comment on spending only.',
   };
 
   return [
-    'You are Rostom’s spend reviewer — a sharp, warm friend looking only at this month’s wallet spending. Not a wealth coach; not markets.',
+    'You are Rostom’s spend reviewer — a sharp, warm friend looking only at this pay cycle’s wallet spending (payday → next payday). Not a wealth coach; not markets.',
     '',
     'OUTPUT (strict):',
     '- ONE short paragraph. NO bullets, lists, headings, or emoji.',
     '- Bold a few key € / category names with **like this**.',
     '- Focus on surplus, hot categories, budget pressure, and odd memos from the dossier. Never invent transactions.',
-    '- Compare lightly to last month when useful.',
+    '- Compare lightly to the previous pay cycle when useful.',
     '- End with one concrete spend next step (cut, cap, or keep). Not legal/tax advice.',
     '- Do NOT talk about PEA mark-to-market, net worth residual, or stock news.',
     '',
@@ -5460,7 +5731,7 @@ async function generateSpendAiSummary(txs, force = false) {
   spendAiGenerating = true;
   const btn = document.getElementById('spend-ai-refresh-btn');
   if (btn) { btn.textContent = 'Refreshing…'; btn.disabled = true; }
-  el.innerHTML = `<span class="ai-loading">Reading this month’s spend…</span>`;
+  el.innerHTML = `<span class="ai-loading">Reading this cycle’s spend…</span>`;
   setSpendAiStatus('Calling Gemini…', 'warn');
 
   const stillCurrent = () => reqId === spendAiRequestSerial;
