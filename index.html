@@ -192,7 +192,8 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-perf strong.up{color:var(--ok)}
 .hero-perf strong.down{color:var(--bad)}
 .hero-perf strong.flat{color:var(--muted)}
-.perf-history .chart-wrap{height:280px}
+.wealth-history .chart-wrap{height:280px}
+.wealth-history .chart-pane[data-pane="existing"] .chart-wrap[hidden]{display:none!important}
 .chart-toolbar{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
@@ -620,75 +621,32 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
     <button type="button" class="tab-btn" data-tab="staging" onclick="setTab('staging')">Staging</button>
   </nav>
   <section class="tab-panel on" id="panel-overview">
-    <div class="fold on" data-fold="hero-perf" id="perf-history">
-      <div class="fold-head">
-        <button type="button" class="fold-tog" aria-label="Collapse section" aria-expanded="true" onclick="toggleFold('hero-perf')">▼</button>
-        <div class="section-head">
-          <h2>Performance history</h2>
-        </div>
-      </div>
-      <div class="fold-body perf-history">
-        <div class="chart-toolbar">
-          <div class="chart-toolbar-left">
-            <div class="chart-pane-tabs" role="tablist" aria-label="Period or cumulative">
-              <button type="button" class="on" data-perf-cum="period" onclick="setPerfHistCum('period')">Per period</button>
-              <button type="button" data-perf-cum="cumulative" onclick="setPerfHistCum('cumulative')">Cumulative</button>
-            </div>
-          </div>
-          <div class="chart-toolbar-mid">
-            <div class="chart-pane-tabs" role="tablist" aria-label="Performance history">
-              <button type="button" class="on" data-perf-hist="overall" onclick="setPerfHistTab('overall')">Wealth</button>
-              <button type="button" data-perf-hist="you" onclick="setPerfHistTab('you')">Surplus</button>
-              <button type="button" data-perf-hist="pea" onclick="setPerfHistTab('pea')">PEA</button>
-            </div>
-          </div>
-          <div class="chart-toolbar-right">
-            <div class="range-row" role="group" aria-label="History lookback" id="perf-hist-lookback">
-              <button type="button" data-perf-lb="6m" onclick="setPerfHistLookback('6m')">6M</button>
-              <button type="button" class="on" data-perf-lb="1y" onclick="setPerfHistLookback('1y')">1Y</button>
-              <button type="button" data-perf-lb="2y" onclick="setPerfHistLookback('2y')">2Y</button>
-              <button type="button" data-perf-lb="3y" onclick="setPerfHistLookback('3y')">3Y</button>
-              <button type="button" data-perf-lb="5y" onclick="setPerfHistLookback('5y')">5Y</button>
-              <button type="button" data-perf-lb="max" onclick="setPerfHistLookback('max')">Max</button>
-            </div>
-          </div>
-        </div>
-        <div class="perf-hist-avg" id="perf-hist-avg" hidden>
-          <span id="perf-hist-avg-lbl">Avg / bin</span>
-          <strong class="blur-val" id="perf-hist-avg-val">—</strong>
-          <span id="perf-hist-total-wrap" hidden>
-            <span>Total</span>
-            <strong class="blur-val" id="perf-hist-total-val">—</strong>
-          </span>
-        </div>
-        <div class="chart-wrap"><canvas id="perfHistChart"></canvas></div>
-      </div>
-    </div>
-
-    <div class="fold on" data-fold="overview-wealth">
+    <div class="fold on" data-fold="overview-wealth" id="wealth-history">
       <div class="fold-head">
         <button type="button" class="fold-tog" aria-label="Collapse section" aria-expanded="true" onclick="toggleFold('overview-wealth')">▼</button>
         <div class="section-head">
-          <h2>Total wealth</h2>
-          <div class="range-row" data-tab-range="wealth" role="group" aria-label="Wealth analysis window">
-            <button type="button" data-range="1M" onclick="setTabRange('wealth','1M')">1M</button>
-            <button type="button" data-range="3M" onclick="setTabRange('wealth','3M')">3M</button>
-            <button type="button" data-range="1Y" class="on" onclick="setTabRange('wealth','1Y')">1Y</button>
-            <button type="button" data-range="3Y" onclick="setTabRange('wealth','3Y')">3Y</button>
-            <button type="button" data-range="5Y" onclick="setTabRange('wealth','5Y')">5Y</button>
-            <button type="button" data-range="Max" onclick="setTabRange('wealth','Max')">Max</button>
-          </div>
+          <h2>Wealth</h2>
         </div>
       </div>
-      <div class="fold-body">
+      <div class="fold-body wealth-history">
         <div class="chart-toolbar" data-chart-toolbar="wealth">
           <div class="chart-toolbar-left">
-            <div class="chart-style-bar" data-chart-style="nwHist" data-toolbar-for="existing">              <label class="proj-slider chart-smooth-wrap" style="padding:6px 10px;margin:0">
+            <div class="chart-pane-tabs" data-toolbar-for="existing" role="tablist" aria-label="Period or cumulative">
+              <button type="button" class="on" data-perf-cum="period" onclick="setPerfHistCum('period')">Per period</button>
+              <button type="button" data-perf-cum="cumulative" onclick="setPerfHistCum('cumulative')">Cumulative</button>
+            </div>
+            <div class="chart-pane-tabs" data-toolbar-for="existing" role="tablist" aria-label="Chart style" style="margin-top:8px">
+              <button type="button" class="on" data-wealth-style="bins" onclick="setWealthChartStyle('bins')">Bins</button>
+              <button type="button" data-wealth-style="line" onclick="setWealthChartStyle('line')">Line</button>
+            </div>
+            <div class="chart-style-bar" data-chart-style="nwHist" data-toolbar-for="existing" data-wealth-line-only hidden style="margin-top:8px">
+              <label class="proj-slider chart-smooth-wrap" style="padding:6px 10px;margin:0">
                 <span>Smooth <strong data-chart-smooth-val>40%</strong></span>
                 <input type="range" data-chart-smooth min="0" max="100" step="5" value="40" oninput="onChartStyleChange('nwHist')">
               </label>
             </div>
-            <div class="chart-style-bar" data-chart-style="nwProj" data-toolbar-for="future" hidden>              <label class="proj-slider chart-smooth-wrap" style="padding:6px 10px;margin:0">
+            <div class="chart-style-bar" data-chart-style="nwProj" data-toolbar-for="future" hidden>
+              <label class="proj-slider chart-smooth-wrap" style="padding:6px 10px;margin:0">
                 <span>Smooth <strong data-chart-smooth-val>40%</strong></span>
                 <input type="range" data-chart-smooth min="0" max="100" step="5" value="40" oninput="onChartStyleChange('nwProj')">
               </label>
@@ -699,11 +657,36 @@ body.anon .inc-chip strong,body.anon .budget-row,body.anon .hold-row,body.anon .
               <button type="button" class="on" data-pane-for="wealth" data-pane="existing" onclick="setChartPane('wealth','existing')">Existing</button>
               <button type="button" data-pane-for="wealth" data-pane="future" onclick="setChartPane('wealth','future')">Future</button>
             </div>
+            <div class="chart-pane-tabs" data-toolbar-for="existing" role="tablist" aria-label="Wealth series" style="margin-top:8px">
+              <button type="button" class="on" data-perf-hist="overall" onclick="setPerfHistTab('overall')">Wealth</button>
+              <button type="button" data-perf-hist="you" onclick="setPerfHistTab('you')">Surplus</button>
+              <button type="button" data-perf-hist="pea" onclick="setPerfHistTab('pea')">PEA</button>
+            </div>
           </div>
-          <div class="chart-toolbar-right"></div>
+          <div class="chart-toolbar-right">
+            <div class="range-row" data-toolbar-for="existing" role="group" aria-label="History lookback" id="perf-hist-lookback">
+              <button type="button" data-perf-lb="1m" onclick="setPerfHistLookback('1m')">1M</button>
+              <button type="button" data-perf-lb="3m" onclick="setPerfHistLookback('3m')">3M</button>
+              <button type="button" data-perf-lb="6m" onclick="setPerfHistLookback('6m')">6M</button>
+              <button type="button" class="on" data-perf-lb="1y" onclick="setPerfHistLookback('1y')">1Y</button>
+              <button type="button" data-perf-lb="2y" onclick="setPerfHistLookback('2y')">2Y</button>
+              <button type="button" data-perf-lb="3y" onclick="setPerfHistLookback('3y')">3Y</button>
+              <button type="button" data-perf-lb="5y" onclick="setPerfHistLookback('5y')">5Y</button>
+              <button type="button" data-perf-lb="max" onclick="setPerfHistLookback('max')">Max</button>
+            </div>
+          </div>
         </div>
         <div class="chart-pane on" data-chart-pane="wealth" data-pane="existing">
-          <div class="chart-wrap"><canvas id="nwHistChart"></canvas></div>
+          <div class="perf-hist-avg" id="perf-hist-avg" hidden>
+            <span id="perf-hist-avg-lbl">Avg / bin</span>
+            <strong class="blur-val" id="perf-hist-avg-val">—</strong>
+            <span id="perf-hist-total-wrap" hidden>
+              <span>Total</span>
+              <strong class="blur-val" id="perf-hist-total-val">—</strong>
+            </span>
+          </div>
+          <div class="chart-wrap" id="wealth-bins-wrap"><canvas id="perfHistChart"></canvas></div>
+          <div class="chart-wrap" id="wealth-line-wrap" hidden><canvas id="nwHistChart"></canvas></div>
         </div>
         <div class="chart-pane" data-chart-pane="wealth" data-pane="future">
           <div class="proj-controls">
@@ -1227,8 +1210,12 @@ function mountDashboard() {
     if (lbl) lbl.textContent = anonMode ? 'Anon ON' : 'Anon';
   }
   migratePerfHistFoldPref();
+  if (PERF_HIST_LOOKBACKS.some(x => x.id === localStorage.getItem('dashboard_perf_hist_lb'))) {
+    perfHistLookback = localStorage.getItem('dashboard_perf_hist_lb');
+  }
   syncFolds();
   syncPerfHistLookbackUI();
+  syncWealthChartStyleUI();
 }
 
 function setLockedUI(locked) {
@@ -1931,7 +1918,7 @@ function onHeroVsChange() {
   // Hero comparison window is part of the check-in dossier — drop stale cache and nudge refresh.
   clearAiCache();
   setCheckinStatus('Window changed · refresh check-in', 'warn');
-  if (isFoldOpen('hero-perf')) drawPerfHistory();
+  drawExistingWealthChart();
 }
 
 /** Section collapse — triangle rotates; body hides. Persisted per id. */
@@ -1962,7 +1949,7 @@ function toggleFold(id) {
       // Chart.js needs a visible canvas to size correctly after un-collapse.
       if (id === 'overview-wealth') {
         if (chartPaneMode.wealth === 'future') drawNwProjection();
-        else drawNwHistory();
+        else drawExistingWealthChart();
       }
       if (id === 'pea') {
         if (chartPaneMode.pea === 'future') drawPeaProjection();
@@ -1973,7 +1960,6 @@ function toggleFold(id) {
         if (chartPaneMode.livret === 'future') drawLivretProjection();
         else drawLivretChart();
       }
-      if (id === 'hero-perf') drawPerfHistory();
     });
   }
 }
@@ -1985,6 +1971,8 @@ if (perfHistTab === 'markets') {
 }
 let perfHistCum = localStorage.getItem('dashboard_perf_hist_cum') === '1';
 const PERF_HIST_LOOKBACKS = [
+  { id: '1m', months: 1, label: '1M' },
+  { id: '3m', months: 3, label: '3M' },
   { id: '6m', months: 6, label: '6M' },
   { id: '1y', months: 12, label: '1Y' },
   { id: '2y', months: 24, label: '2Y' },
@@ -1995,16 +1983,29 @@ const PERF_HIST_LOOKBACKS = [
 let perfHistLookback = PERF_HIST_LOOKBACKS.some(x => x.id === localStorage.getItem('dashboard_perf_hist_lb'))
   ? localStorage.getItem('dashboard_perf_hist_lb')
   : '1y';
-// Default open; only stay closed if the user explicitly hid it.
-/** One-time: old show/hide button pref → fold triangle. */
+let wealthChartStyle = localStorage.getItem('dashboard_wealth_chart_style') === 'line' ? 'line' : 'bins';
+/** One-time: old show/hide button pref → fold triangle; merge hero-perf fold into Wealth. */
 function migratePerfHistFoldPref() {
   try {
     const legacy = localStorage.getItem('dashboard_perf_hist_open');
-    if (legacy == null) return;
-    if (localStorage.getItem('dashboard_fold_hero-perf') == null) {
-      localStorage.setItem('dashboard_fold_hero-perf', legacy === '0' ? '0' : '1');
+    if (legacy != null) {
+      if (localStorage.getItem('dashboard_fold_hero-perf') == null) {
+        localStorage.setItem('dashboard_fold_hero-perf', legacy === '0' ? '0' : '1');
+      }
+      localStorage.removeItem('dashboard_perf_hist_open');
     }
-    localStorage.removeItem('dashboard_perf_hist_open');
+    // Performance history + Total wealth are now one Wealth fold.
+    if (localStorage.getItem('dashboard_fold_overview-wealth') == null) {
+      const oldPerf = localStorage.getItem('dashboard_fold_hero-perf');
+      if (oldPerf != null) localStorage.setItem('dashboard_fold_overview-wealth', oldPerf);
+    }
+    localStorage.removeItem('dashboard_fold_hero-perf');
+    // Map old Total-wealth range buttons onto the shared lookback.
+    const oldRange = localStorage.getItem('dashboard_tab_range_wealth');
+    const map = { '1M': '1m', '3M': '3m', '1Y': '1y', '3Y': '3y', '5Y': '5y', Max: 'max' };
+    if (oldRange && map[oldRange] && !localStorage.getItem('dashboard_perf_hist_lb')) {
+      localStorage.setItem('dashboard_perf_hist_lb', map[oldRange]);
+    }
   } catch (_) {}
 }
 
@@ -2061,7 +2062,46 @@ function setPerfHistLookback(id) {
   perfHistLookback = id;
   try { localStorage.setItem('dashboard_perf_hist_lb', id); } catch (_) {}
   syncPerfHistLookbackUI();
-  drawPerfHistory();
+  drawExistingWealthChart();
+}
+
+function syncWealthChartStyleUI() {
+  document.querySelectorAll('[data-wealth-style]').forEach(btn => {
+    btn.classList.toggle('on', btn.getAttribute('data-wealth-style') === wealthChartStyle);
+  });
+  const showSmooth = wealthChartStyle === 'line' && chartPaneMode.wealth === 'existing';
+  document.querySelectorAll('[data-wealth-line-only]').forEach(el => {
+    el.hidden = !showSmooth;
+  });
+}
+
+function setWealthChartStyle(style) {
+  wealthChartStyle = style === 'line' ? 'line' : 'bins';
+  try { localStorage.setItem('dashboard_wealth_chart_style', wealthChartStyle); } catch (_) {}
+  syncWealthChartStyleUI();
+  drawExistingWealthChart();
+}
+
+/** Existing Wealth pane: bins (bar/line of periods) or dense daily line for level series. */
+function drawExistingWealthChart() {
+  if (chartPaneMode.wealth !== 'existing') return;
+  if (!isFoldOpen('overview-wealth')) return;
+  const key = perfHistTab === 'you' ? 'you' : (perfHistTab === 'pea' || perfHistTab === 'markets' ? 'pea' : 'overall');
+  const useDailyLine = wealthChartStyle === 'line' && perfHistCum && (key === 'overall' || key === 'pea');
+  const binsWrap = document.getElementById('wealth-bins-wrap');
+  const lineWrap = document.getElementById('wealth-line-wrap');
+  if (binsWrap) binsWrap.hidden = !!useDailyLine;
+  if (lineWrap) lineWrap.hidden = !useDailyLine;
+  const avgChip = document.getElementById('perf-hist-avg');
+  if (useDailyLine) {
+    if (avgChip) avgChip.hidden = true;
+    if (charts.perfHist) { try { charts.perfHist.destroy(); } catch (_) {} delete charts.perfHist; }
+    drawNwHistory(key === 'pea' ? 'pea' : 'nw');
+  } else {
+    if (charts.nwHist) { try { charts.nwHist.destroy(); } catch (_) {} delete charts.nwHist; }
+    drawPerfHistory(wealthChartStyle === 'line' ? 'line' : 'bar');
+  }
+  syncWealthChartStyleUI();
 }
 
 function medianOf(nums) {
@@ -2127,7 +2167,7 @@ function setPerfHistTab(tab) {
   document.querySelectorAll('[data-perf-hist]').forEach(btn => {
     btn.classList.toggle('on', btn.getAttribute('data-perf-hist') === perfHistTab);
   });
-  drawPerfHistory();
+  drawExistingWealthChart();
 }
 
 function setPerfHistCum(mode) {
@@ -2137,7 +2177,7 @@ function setPerfHistCum(mode) {
     const want = perfHistCum ? 'cumulative' : 'period';
     btn.classList.toggle('on', btn.getAttribute('data-perf-cum') === want);
   });
-  drawPerfHistory();
+  drawExistingWealthChart();
 }
 
 function syncPerfHistCumUI() {
@@ -2179,11 +2219,12 @@ function toPeaLevelSeries(bins) {
   });
 }
 
-function drawPerfHistory() {
+function drawPerfHistory(chartType = 'bar') {
   const canvas = document.getElementById('perfHistChart');
   if (!canvas) return;
   if (charts.perfHist) { charts.perfHist.destroy(); delete charts.perfHist; }
 
+  const asLine = chartType === 'line';
   const { spec, bins } = buildPerfHistoryBins(STATE.transactions);
   const key = perfHistTab === 'you' ? 'you' : (perfHistTab === 'pea' || perfHistTab === 'markets' ? 'pea' : 'overall');
   const periodValues = bins.map(b => b[key]);
@@ -2309,7 +2350,22 @@ function drawPerfHistory() {
     },
   };
 
-  const datasets = [{
+  const curve = asLine ? chartLineStyle('nwHist', { allowStep: true }) : null;
+  const datasets = [asLine ? {
+    label: title,
+    data: values,
+    borderColor: '#e8c46a',
+    backgroundColor: 'rgba(232,196,106,0.12)',
+    borderWidth: 2.5,
+    pointRadius: 3,
+    pointHoverRadius: 6,
+    pointHitRadius: 16,
+    pointBackgroundColor: colors,
+    fill: true,
+    tension: curve.tension,
+    stepped: curve.stepped,
+    spanGaps: true,
+  } : {
     label: title,
     data: values,
     backgroundColor: colors,
@@ -2338,7 +2394,7 @@ function drawPerfHistory() {
   }
 
   charts.perfHist = new Chart(canvas.getContext('2d'), {
-    type: 'bar',
+    type: asLine ? 'line' : 'bar',
     data: {
       labels: bins.map(b => b.label),
       datasets,
@@ -2478,7 +2534,7 @@ function renderHero() {
   const splitEl = document.getElementById('hero-split');
   if (splitEl) renderHeroMixBar(splitEl);
 
-  if (isFoldOpen('hero-perf')) drawPerfHistory();
+  drawExistingWealthChart();
 }
 
 /** Stacked mix bar: segment width = share of PEA / Livret / PEE (/ cash) — interactive 1D pie. */
@@ -2827,7 +2883,7 @@ function setTabRange(group, id) {
   tabRange[group] = id;
   localStorage.setItem('dashboard_tab_range_' + group, id);
   syncTabRangeUI(group);
-  if (group === 'wealth' && chartPaneMode.wealth === 'existing') drawNwHistory();
+  if (group === 'wealth' && chartPaneMode.wealth === 'existing') drawExistingWealthChart();
   if (group === 'pea') {
     renderPeaSummary();
     renderPeaHoldings();
@@ -2863,9 +2919,10 @@ function setChartPane(group, mode, persist = true) {
     pane.classList.toggle('on', pane.getAttribute('data-pane') === mode);
   });
   syncChartToolbar(group, mode);
+  if (group === 'wealth') syncWealthChartStyleUI();
   requestAnimationFrame(() => {
     if (group === 'wealth') {
-      if (mode === 'existing') drawNwHistory();
+      if (mode === 'existing') drawExistingWealthChart();
       else { syncProjControlsUI(); drawNwProjection(); }
     }
     if (group === 'pea') {
@@ -2906,8 +2963,7 @@ function setTab(id, persist = true, { scroll = false } = {}) {
     if (id === 'overview') {
       syncProjControlsUI();
       if (chartPaneMode.wealth === 'future') drawNwProjection();
-      else drawNwHistory();
-      if (isFoldOpen('hero-perf')) drawPerfHistory();
+      else drawExistingWealthChart();
     }
     if (id === 'spend' && vaultUnlocked) {
       hydrateSpendAiFromCache();
@@ -3227,7 +3283,7 @@ function onChartStyleChange(id) {
   else if (id === 'peaProj') drawPeaProjection();
   else if (id === 'livret') drawLivretChart();
   else if (id === 'livretProj') drawLivretProjection();
-  else if (id === 'nwHist') drawNwHistory();
+  else if (id === 'nwHist') drawExistingWealthChart();
   else if (id === 'nwProj') drawNwProjection();
 }
 
@@ -3522,12 +3578,23 @@ function projectLivret(years, annualRate = 0.03) {
   return out;
 }
 
-function drawNwHistory() {
+function wealthLookbackCutoff() {
+  const lb = PERF_HIST_LOOKBACKS.find(x => x.id === perfHistLookback) || PERF_HIST_LOOKBACKS[3];
+  if (lb.months == null) return null;
+  const d = new Date();
+  d.setMonth(d.getMonth() - lb.months);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function drawNwHistory(seriesKey = 'nw') {
   const canvas = document.getElementById('nwHistChart');
   if (!canvas) return;
   if (charts.nwHist) { charts.nwHist.destroy(); delete charts.nwHist; }
-  let series = wealthHistorySeries();
-  const cut = rangeCutoff('wealth');
+  const field = seriesKey === 'pea' ? 'pea' : 'nw';
+  const label = field === 'pea' ? 'PEA' : 'Net worth';
+  let series = wealthHistorySeries().filter(p => p[field] != null && p[field] > 0);
+  const cut = wealthLookbackCutoff();
   if (cut) {
     const all = series;
     series = series.filter(p => p.date >= cut);
@@ -3543,8 +3610,8 @@ function drawNwHistory() {
     data: {
       labels,
       datasets: [{
-        label: 'Net worth',
-        data: series.map(p => Math.round(p.nw)),
+        label,
+        data: series.map(p => Math.round(p[field])),
         borderColor: '#e8c46a',
         backgroundColor: 'rgba(232,196,106,0.12)',
         borderWidth: 2.5,
@@ -3571,7 +3638,7 @@ function drawNwHistory() {
             label(c) {
               if (c.raw == null) return null;
               const src = series[c.dataIndex]?.source === 'live' || series[c.dataIndex]?.source === 'log' ? '' : ' · approx';
-              return anonMode ? 'Net worth: •••' : `Net worth: ${fmt(c.raw)}${src}`;
+              return anonMode ? `${label}: •••` : `${label}: ${fmt(c.raw)}${src}`;
             },
           },
         },
@@ -4242,8 +4309,8 @@ function drawPeaProjection() {
 
 /** @deprecated name kept for any leftover callers */
 function drawTrajectory() {
-  drawNwHistory();
-  drawNwProjection();
+  if (chartPaneMode.wealth === 'future') drawNwProjection();
+  else drawExistingWealthChart();
   if (chartPaneMode.pea === 'performance') drawPeaPerformance();
   else drawPeaHistory();
   drawPeaProjection();
