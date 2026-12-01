@@ -3041,6 +3041,100 @@ function isProgressBarTx(t) {
   return t?.category === 'Month progress bar' || t?.category === 'Month progress bar compensation';
 }
 
+/** Large recurring pay — Money Manager often books this on the 1st, not the real payday. */
+const SALARY_MIN_EUR = 1500;
+
+function isSalaryLikeTx(t) {
+  if (!t?.date || !isIncomeTx(t) || isProgressBarTx(t)) return false;
+  const amt = Math.abs(+t.amount || 0);
+  if (amt < SALARY_MIN_EUR) return false;
+  const label = `${t.type || ''} ${t.category || ''} ${t.memo || ''}`.toLowerCase();
+  if (/transfer|virement|internal|livret|pea\b/.test(label)) return false;
+  if (/salary|salaire|paye|paie|payroll|net\b|income/.test(label)) return true;
+  return (t.type || '') === 'Income' || !(t.category || '').trim();
+}
+
+function estimateExpectedSalary(txs) {
+  if (STATE.monthlyNetIncome > 0) return +STATE.monthlyNetIncome;
+  const amts = (txs || [])
+    .filter(isSalaryLikeTx)
+    .map(t => Math.abs(+t.amount || 0))
+    .sort((a, b) => a - b);
+  if (!amts.length) return 0;
+  const mid = Math.floor(amts.length / 2);
+  return amts.length % 2 ? amts[mid] : (amts[mid - 1] + amts[mid]) / 2;
+}
+
+/** Payday that should economically own a salary tx (1st-of-month booking → prior payday). */
+function salaryCycleStartForTx(t) {
+  const d = t?.date;
+  if (!(d instanceof Date) || isNaN(+d)) return null;
+  if (d.getDate() === 1) {
+    const first = startOfLocalDay(d.getFullYear(), d.getMonth() + 1, 1);
+    const known = knownPaydayDates();
+    let prev = null;
+    for (const p of known) {
+      if (p < first) prev = p;
+      else break;
+    }
+    if (prev) return prev;
+    let y = first.getFullYear();
+    let m = first.getMonth() - 1;
+    if (m < 0) { m = 11; y -= 1; }
+    return predictPaydayInMonth(y, m);
+  }
+  return resolveSpendCycle(d).start;
+}
+
+/**
+ * Cycle income with salary attribution + expected fallback.
+ * Money Manager may book salary on the 1st while the pay cycle started on the prior payday —
+ * pull that salary into the cycle, and if none is present yet, use expected net salary
+ * so Income is not shown as €0.
+ */
+function cycleIncomeDetail(txs, asOf = new Date()) {
+  const cycle = resolveSpendCycle(asOf);
+  const month = monthBucket(txs, asOf);
+  const inCycle = month.filter(isIncomeTx);
+  const seen = new Set(inCycle);
+  const attributed = [];
+  (txs || []).forEach(t => {
+    if (!isSalaryLikeTx(t) || seen.has(t)) return;
+    const attrStart = salaryCycleStartForTx(t);
+    if (attrStart && +attrStart === +cycle.start) {
+      attributed.push(t);
+      seen.add(t);
+    }
+  });
+  const incomeTxs = inCycle.concat(attributed);
+  let inc = incomeTxs.reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
+  const hasSalary = incomeTxs.some(isSalaryLikeTx);
+  let expected = false;
+  let expectedAmt = 0;
+  if (!hasSalary) {
+    expectedAmt = estimateExpectedSalary(txs);
+    if (expectedAmt > 0) {
+      inc += expectedAmt;
+      expected = true;
+    }
+  } else {
+    const latest = incomeTxs.filter(isSalaryLikeTx)
+      .sort((a, b) => +b.date - +a.date)[0];
+    const amt = Math.abs(+latest.amount || 0);
+    if (amt > 0) STATE.monthlyNetIncome = amt;
+  }
+  return {
+    cycle,
+    month,
+    incomeTxs,
+    attributed,
+    inc,
+    expected,
+    expectedAmt,
+    hasSalary,
+  };
+}
+
 /** Payday→payday bucket (replaces calendar month for Spend). */
 function monthBucket(txs, asOf = new Date()) {
   const { start, end } = resolveSpendCycle(asOf);
@@ -3051,17 +3145,17 @@ function monthBucket(txs, asOf = new Date()) {
 
 /** Wallet income − spend for the current pay cycle — same net as Spend → This cycle. */
 function monthSurplus(txs) {
-  const month = monthBucket(txs);
-  const inc = month.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
+  const detail = cycleIncomeDetail(txs);
+  const { month, inc } = detail;
   const exp = month.filter(isExpenseTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
-  return { net: inc - exp, inc, exp, n: month.length, month };
+  return { net: inc - exp, inc, exp, n: month.length, month, incomeDetail: detail };
 }
 
 function renderCashflow(txs) {
   const cycle = resolveSpendCycle();
   syncSpendCycleUI(cycle);
-  const { month, inc, exp, net } = monthSurplus(txs);
-  const incomeTxs = month.filter(isIncomeTx);
+  const { month, inc, exp, net, incomeDetail } = monthSurplus(txs);
+  const incomeTxs = incomeDetail?.incomeTxs || month.filter(isIncomeTx);
   const elInc = document.getElementById('stat-inc');
   const elExp = document.getElementById('stat-exp');
   const elNet = document.getElementById('stat-net');
@@ -3071,9 +3165,12 @@ function renderCashflow(txs) {
   elNet.className = 'stat-val blur-val ' + (net >= 0 ? 'pos' : 'neg');
   const cashSub = document.getElementById('cashflow-sub');
   if (cashSub) {
+    const note = incomeDetail?.expected
+      ? ' · expected salary (MM books on the 1st)'
+      : (incomeDetail?.attributed?.length ? ' · salary attributed from 1st' : '');
     cashSub.textContent = month.length
-      ? `${month.length} movements · ${cycle.label}`
-      : cycle.label;
+      ? `${month.length} movements · ${cycle.label}${note}`
+      : `${cycle.label}${note}`;
   }
 
   const incByCat = {};
@@ -3081,6 +3178,9 @@ function renderCashflow(txs) {
     const name = (t.category || 'Income').trim() || 'Income';
     incByCat[name] = (incByCat[name] || 0) + Math.abs(+t.amount || 0);
   });
+  if (incomeDetail?.expected && incomeDetail.expectedAmt > 0) {
+    incByCat['Expected salary'] = (incByCat['Expected salary'] || 0) + incomeDetail.expectedAmt;
+  }
   const incSorted = Object.entries(incByCat).sort((a, b) => b[1] - a[1]);
   const incEl = document.getElementById('inc-breakdown');
   if (incEl) {
@@ -3466,7 +3566,7 @@ function expectedPeaThisMonth(txs) {
   const cycle = resolveSpendCycle();
   const month = monthBucket(txs || []);
   const exp = month.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
-  const inc = month.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
+  const inc = cycleIncomeDetail(txs || []).inc;
   const msDay = 86400000;
   const daysInMonth = Math.max(1, Math.round((cycle.end - cycle.start) / msDay));
   const today = startOfLocalDay(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate());
@@ -5089,9 +5189,12 @@ function buildCheckinDossier(txs) {
   const prev = prevMonthBucket(all);
   const expenses = month.filter(isExpenseTx);
   const exp = expenses.reduce((s, t) => s + Math.abs(t.amount), 0);
-  const inc = month.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
+  const curIncome = cycleIncomeDetail(all);
+  const prevAsOf = new Date(curIncome.cycle.start.getTime() - 1);
+  const prevIncome = cycleIncomeDetail(all, prevAsOf);
+  const inc = curIncome.inc;
   const prevExp = prev.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
-  const prevInc = prev.filter(isIncomeTx).reduce((s, t) => s + Math.abs(+t.amount || 0), 0);
+  const prevInc = prevIncome.inc;
   const pace = expectedPeaThisMonth(all);
   const boosts = computeBoosts(all);
   const hero = boosts.hero && !boosts.hero.pending ? boosts.hero : null;
@@ -5214,7 +5317,16 @@ function buildCheckinDossier(txs) {
     .slice(0, 60)
     .map(mapTxShort);
 
-  const incomeTxs = month.filter(isIncomeTx);
+  const incomeTxs = curIncome.incomeTxs.slice();
+  if (curIncome.expected && curIncome.expectedAmt > 0) {
+    incomeTxs.push({
+      date: curIncome.cycle.start,
+      category: 'Expected salary',
+      amount: curIncome.expectedAmt,
+      memo: 'Attributed — Money Manager books salary on the 1st; not yet in this cycle ledger',
+      type: 'Income',
+    });
+  }
   const recentIncome = incomeTxs
     .slice()
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
