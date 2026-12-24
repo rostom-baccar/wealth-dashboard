@@ -860,7 +860,7 @@ function peaGain() {
 
 /**
  * Net worth by day. Real points come from the statements, Finary's history, then this browser's log, then
- * today's balances. `gap` marks the first point after the statements end: nothing was recorded in between.
+ * today's balances. `gap` marks Finary's first point when the statements end more than a month earlier.
  * Days before the first recorded one are estimates (`real: false`): PEA = deposits so far × today's multiple,
  * plus Livret A between its known balances, and today's PEE and cash.
  */
@@ -875,7 +875,9 @@ function wealthHistorySeries() {
   livretStatements().forEach(p => { on(p.date).livret = p.balance; });
   const finary = finaryNwHistory();
   finary.forEach((p, i) => {
-    Object.assign(on(p.date), { nw: p.nw, real: true, statement: p.statement, gap: !p.statement && !!finary[i - 1]?.statement });
+    const before = finary[i - 1];
+    const gap = !p.statement && !!before?.statement && p.date - before.date > 31 * DAY_MS;
+    Object.assign(on(p.date), { nw: p.nw, real: true, statement: p.statement, gap });
   });
   const recordedFrom = finary.length ? +finary[0].date : Infinity;
   const finaryEnd = finary.length ? +finary[finary.length - 1].date : -Infinity;

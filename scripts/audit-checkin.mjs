@@ -158,6 +158,10 @@ test('statement history replaces estimates, and marks the gap before Finary star
   assert.equal(p.heroCompareBaseline('1y').nw, 9000);
   const note = p.historyNote(series.map(x => ({ ...x, x: x.at })));
   assert.match(note, /31 Jul 2026.*10 Oct 2026/);
+
+  p.applySnapshotData({ transactions: [], balances: { ...balances, nwHistory: [
+    { date: '2026-10-09', nw: 19900, src: 'statement' }, { date: '2026-10-10', nw: 20000 }] } });
+  assert(p.wealthHistorySeries().every(x => !x.gap), 'statements that run up to Finary leave no gap');
 });
 test('old estimated log entries are removed once, real ones stay', () => {
   const at = s => +new Date(s + 'T00:00:00');
