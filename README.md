@@ -55,7 +55,7 @@ Repo must stay **public** + GitHub Pages from `main` for the live URL.
 - Stops casual snooping (view-source / raw GitHub). Not strong secrecy: ciphertext + JS are public, so offline brute-force is possible if the passphrase is weak.
 - **Git history** may still contain older plaintext commits from before encryption — rotate passphrase going forward; rewrite history only if you need to scrub the past.
 - An Apps Script `/exec` URL that returns plaintext is also a secret — don’t publish it.
-- Anon mode only blurs the UI; encryption protects the network download.
+- Hide amounts only blurs the UI; encryption protects the network download.
 - Live **Refresh** (Apps Script) bypasses the sealed vault once the web app URL is set; the `.enc` is for cold start after unlock.
 
 ## Architecture
@@ -80,6 +80,10 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 
 - Hard lock + encrypted vault unlock (per-device remember)
 - Live **Refresh** via Apps Script web app (wallet export + Finary balances merge)
-- Net worth hero, Surplus, allocation mix bar, Anon blur
-- Spend tab + AI spend note; PEA / Livret / Staging tabs
-- Rostom-only wallet ledger; Savings → Bourso LDDS staging
+- Net worth, its change over 1 month / 3 months / 1 year, and the split by account
+- Four key figures: surplus this pay cycle, PEA gain, Livret A buffer, staging ready for the PEA
+- **Overview**: net worth history (estimates dashed) or projection, PEA holdings, check-in on request
+- **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle
+- Hide amounts
+
+After a change, run `node scripts/audit-checkin.mjs`. Update `LIVRET_RATE` in `index.html` when the Livret A rate changes.

@@ -321,14 +321,18 @@ def enrich_balances(balances: dict, history: dict | None) -> dict:
     if pea_cash.get("totalFundedExSmall"):
         # PDF versements = capital paid in (best tax cost basis)
         b["costBasisFromPdf"] = pea_cash["totalFundedExSmall"]
-        b["costBasisFinaryShares"] = b.get("costBasis")
+        # What the shares cost, from Finary. The sync writes it; costBasis is then already deposits.
+        b.setdefault("costBasisFinaryShares", b.get("costBasis"))
         b["costBasis"] = pea_cash["totalFundedExSmall"]
     if pea_cash.get("contributions"):
-        b["peaContributions"] = [
+        from_pdf = [
             {"date": dmy_to_iso(c["date"]), "amount": c["amount"], "label": c.get("label")}
             for c in pea_cash["contributions"]
             if dmy_to_iso(c["date"])
         ]
+        # The sync adds deposits made after the PDF, so keep whichever list goes further.
+        if len(from_pdf) > len(b.get("peaContributions") or []):
+            b["peaContributions"] = from_pdf
         # Months active from open → now
         if b.get("peaStartedAt"):
             start = datetime.fromisoformat(b["peaStartedAt"])
@@ -338,7 +342,9 @@ def enrich_balances(balances: dict, history: dict | None) -> dict:
 
     pee = history.get("pee") or {}
     if pee.get("totalGross"):
-        b["pee"] = pee["totalGross"]
+        # Finary's PEE is more recent than the PDF. The PDF only fills a gap.
+        if b.get("pee") is None:
+            b["pee"] = pee["totalGross"]
         b["peeDetail"] = pee.get("employers")
 
     liv = history.get("livretA") or {}
