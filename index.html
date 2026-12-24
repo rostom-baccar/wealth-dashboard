@@ -424,6 +424,7 @@ function emptyState() {
     pea: 0, livretA: 0, pee: 0, checking: null, boursoLdds: null,
     monthlyNetIncome: 0, peaMonthly: 0, peaMonthsActive: 0, peaStartedAt: null,
     monthlyCostBasis: 0, peaAlloc: [], peaContributions: [], livretHistory: [],
+    peaSharesCost: 0, nwHistory: [],
     budgets: [], transactions: [],
     balanceDate: null, lastSnapshotSync: null, walletUpdatedAt: null,
   };
@@ -642,6 +643,8 @@ function persistBalancesState() {
       pea: STATE.pea, livretA: STATE.livretA, pee: STATE.pee,
       checking: STATE.checking, boursoLdds: STATE.boursoLdds,
       costBasis: STATE.monthlyCostBasis,
+      costBasisFinaryShares: STATE.peaSharesCost,
+      nwHistory: STATE.nwHistory,
       monthlyNetIncome: STATE.monthlyNetIncome,
       peaMonthly: STATE.peaMonthly,
       peaMonthsActive: STATE.peaMonthsActive || undefined,
@@ -690,11 +693,16 @@ function applyBalancesPayload(b) {
   if ('checking' in b) STATE.checking = optional(b.checking);
   if ('boursoLdds' in b) STATE.boursoLdds = optional(b.boursoLdds);
   if (b.costBasis != null) STATE.monthlyCostBasis = +b.costBasis;
+  if (b.costBasisFinaryShares != null) STATE.peaSharesCost = +b.costBasisFinaryShares;
+  if (Array.isArray(b.nwHistory)) STATE.nwHistory = b.nwHistory;
   if (b.monthlyNetIncome != null) STATE.monthlyNetIncome = +b.monthlyNetIncome;
   if (b.peaMonthsActive != null) STATE.peaMonthsActive = +b.peaMonthsActive;
   if (b.peaStartedAt) STATE.peaStartedAt = b.peaStartedAt;
   if (Array.isArray(b.peaAlloc) && b.peaAlloc.length) STATE.peaAlloc = b.peaAlloc;
   if (Array.isArray(b.peaContributions)) STATE.peaContributions = b.peaContributions;
+  // The deposits themselves are the money put in. The stored total can lag behind them.
+  const deposited = peaContributionEvents().reduce((s, c) => s + c.amount, 0);
+  if (deposited > 0) STATE.monthlyCostBasis = deposited;
   if (Array.isArray(b.livretHistory)) STATE.livretHistory = b.livretHistory;
   if (Array.isArray(b.budgets) && b.budgets.length) STATE.budgets = b.budgets;
   STATE.balanceDate = b.updatedAt || b.date || null;
@@ -816,10 +824,27 @@ function livretWithdrawals() {
   return out.reverse();
 }
 
+/** Finary's own daily net worth, written by the sync: [{ date: 'YYYY-MM-DD', nw }]. */
+function finaryNwHistory() {
+  return (STATE.nwHistory || [])
+    .map(p => ({ date: parseISODateLocal(p.date), nw: +p.nw }))
+    .filter(p => p.date && p.nw > 0)
+    .sort((a, b) => a.date - b.date);
+}
+
+/** PEA gain as Finary shows it: holdings against what their shares cost. Cash is left out. */
+function peaGain() {
+  const rows = STATE.peaAlloc || [];
+  const cost = STATE.peaSharesCost || rows.reduce((s, h) => s + (+h.shares || 0) * (+h.costBasis || 0), 0);
+  if (!(cost > 0) || !rows.length) return null;
+  const gain = rows.reduce((s, h) => s + (+h.value || 0), 0) - cost;
+  return { gain, cost, pct: gain / cost * 100 };
+}
+
 /**
- * Net worth by day. Real points come from the log and today's balances. Days before the log are
- * estimates (`real: false`): PEA = deposits so far × today's multiple, plus Livret A statements
- * and today's PEE and cash.
+ * Net worth by day. Real points come from Finary's history, then this browser's log, then today's
+ * balances. Earlier days are estimates (`real: false`): PEA = deposits so far × today's multiple, plus Livret A between
+ * its known balances, and today's PEE and cash.
  */
 function wealthHistorySeries() {
   const byDay = new Map();
@@ -830,20 +855,31 @@ function wealthHistorySeries() {
   };
   peaContributionEvents().forEach(c => { on(c.date).deposit += c.amount; });
   livretStatements().forEach(p => { on(p.date).livret = p.balance; });
-  readNwLog().forEach(e => {
+  const finary = finaryNwHistory();
+  finary.forEach(p => { Object.assign(on(p.date), { nw: p.nw, real: true }); });
+  const finaryEnd = finary.length ? +finary[finary.length - 1].date : -Infinity;
+  readNwLog().filter(e => e.at > finaryEnd).forEach(e => {
     Object.assign(on(e.at), { nw: e.nw, real: true }, e.pea > 0 && { pea: e.pea }, e.livret > 0 && { livret: e.livret });
   });
   Object.assign(on(new Date()), { pea: STATE.pea, livret: STATE.livretA, nw: netWorth(), real: true });
 
   const multiple = STATE.monthlyCostBasis > 0 ? STATE.pea / STATE.monthlyCostBasis : 1;
   const other = (STATE.pee || 0) + (STATE.checking || 0);
-  let funded = 0, pea = 0, livret = 0, seenRealPea = false;
-  return [...byDay.values()].sort((a, b) => a.at - b.at).map(d => {
+  const list = [...byDay.values()].sort((a, b) => a.at - b.at);
+  const livretKnown = list.filter(d => d.livret != null);
+  const livretAt = at => {
+    const after = livretKnown.find(d => d.at >= at);
+    const before = livretKnown.filter(d => d.at <= at).pop();
+    if (!before) return 0;
+    if (!after || after === before) return before.livret;
+    return before.livret + (after.livret - before.livret) * (at - before.at) / (after.at - before.at);
+  };
+  let funded = 0, pea = 0, seenRealPea = false;
+  return list.map(d => {
     funded += d.deposit;
     if (d.pea != null) { pea = d.pea; seenRealPea = true; }
     else if (d.deposit) pea = seenRealPea ? pea + d.deposit : funded * multiple;
-    if (d.livret != null) livret = d.livret;
-    return { at: d.at, nw: d.nw != null ? d.nw : pea + livret + other, pea, livret, real: d.real };
+    return { at: d.at, nw: d.nw != null ? d.nw : pea + livretAt(d.at) + other, pea, peaReal: seenRealPea, real: d.real };
   }).filter(p => p.nw > 0);
 }
 
@@ -853,17 +889,17 @@ const VS_MODES = {
   '1y': { days: 365, label: '1 year' },
 };
 
-/** The point closest to the chosen distance back. The hero shows its real date. */
+/** The recorded balance closest to the chosen distance back, never an estimate. The hero shows its date. */
 function heroCompareBaseline(mode) {
   const { days, label } = VS_MODES[mode];
   const target = Date.now() - days * DAY_MS;
   const newest = Date.now() - days * 0.35 * DAY_MS;
   const best = wealthHistorySeries()
-    .filter(p => p.at <= newest)
+    .filter(p => p.real && p.at <= newest)
     .sort((a, b) => Math.abs(a.at - target) - Math.abs(b.at - target))[0];
   if (!best) return null;
   const when = new Date(best.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  return { nw: best.nw, at: best.at, real: best.real, label, when };
+  return { nw: best.nw, at: best.at, label, when };
 }
 
 function computeHeroNwBoost() {
@@ -895,7 +931,7 @@ function walletNetInWindow(txs, fromAt, toAt = Date.now()) {
 function computeWealthPerfSplit(hero, txs) {
   if (!hero) return null;
   const from = hero.baseline.at;
-  const start = wealthHistorySeries().filter(p => p.at <= from && p.pea > 0).pop();
+  const start = wealthHistorySeries().filter(p => p.at <= from && p.peaReal).pop();
   const peaDelta = start ? Math.round(STATE.pea - start.pea) : null;
   const peaFunded = Math.round(peaContributionEvents()
     .filter(c => +c.date >= from + DAY_MS)
@@ -1160,8 +1196,8 @@ function renderHero() {
   delta.className = 'hero-delta blur-val ' + (h ? deltaDir(h.amount) : 'flat');
   delta.textContent = h ? fmtDelta(h.amount, h.pct) : '';
   since.textContent = h
-    ? `since ${h.baseline.when}${h.baseline.real ? '' : ' (estimated)'}`
-    : 'No earlier balance to compare with yet';
+    ? `since ${h.baseline.when}`
+    : 'No recorded balance from that far back yet';
 
   const parts = [
     { key: 'pea', lbl: 'PEA', v: STATE.pea },
@@ -1197,8 +1233,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function renderKpis(txs) {
   const c = cycleTotals(txs);
-  const cost = STATE.monthlyCostBasis;
-  const gain = STATE.pea - cost;
+  const g = peaGain();
   const gap = LIVRET_TARGET - STATE.livretA;
   const target = stagingTarget();
   const staging = STATE.boursoLdds;
@@ -1209,12 +1244,12 @@ function renderKpis(txs) {
       tone: c.net >= 0 ? 'pos' : 'neg',
       sub: `${plural(c.daysLeft, 'day')} to payday${c.expected ? ', counting your expected salary' : ''}`,
     }),
-    kpiTile(cost > 0 ? {
+    kpiTile(g ? {
       label: 'PEA gain',
-      value: fmtDelta(gain, null),
-      tone: gain >= 0 ? 'pos' : 'neg',
-      sub: `${gain >= 0 ? '+' : '−'}${Math.abs(gain / cost * 100).toFixed(1)}% on ${blur(fmt(cost))} invested`,
-    } : { label: 'PEA gain', value: '—', sub: 'No invested amount yet' }),
+      value: fmtDelta(g.gain, null),
+      tone: g.gain >= 0 ? 'pos' : 'neg',
+      sub: `${g.gain >= 0 ? '+' : '−'}${Math.abs(g.pct).toFixed(1)}% on ${blur(fmt(g.cost))} of shares`,
+    } : { label: 'PEA gain', value: '—', sub: 'No holdings yet' }),
     kpiTile({
       label: 'Livret A buffer',
       value: fmt(STATE.livretA),
@@ -1877,7 +1912,7 @@ function buildCheckinDossier(txs) {
       netWorth: Math.round(netWorth()),
       pea: Math.round(STATE.pea || 0),
       peaCostBasis: Math.round(STATE.monthlyCostBasis || 0),
-      peaGain: Math.round((STATE.pea || 0) - (STATE.monthlyCostBasis || 0)),
+      peaGain: peaGain() ? Math.round(peaGain().gain) : null,
       peaMonthly: Math.round(STATE.peaMonthly || 700),
       peaStartedAt: STATE.peaStartedAt || null,
       livretA: Math.round(STATE.livretA || 0),
