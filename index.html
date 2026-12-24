@@ -141,8 +141,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-mix-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:10px}
 
 /* Key figures: one panel, ruled into cells */
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-#spend-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .kpi{display:flex;flex-direction:column;padding:18px 20px 20px;background:var(--panel);min-width:0}
 .kpi-lbl{font-size:13px;color:var(--muted)}
 .kpi-val{font-family:var(--serif);font-size:30px;letter-spacing:-0.02em;line-height:1.2;margin:6px 0 4px;white-space:nowrap}
@@ -175,6 +174,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .seg button.on{background:var(--raised);color:var(--text)}
 .chart-wrap{position:relative;height:340px;width:100%;margin-bottom:10px}
 .note{font-size:13px;color:var(--muted)}
+.page-version{padding:24px 0}
 .muted{color:var(--muted)}
 .seg[hidden],.proj-controls[hidden]{display:none}
 .proj-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 36px;margin:0 0 20px}
@@ -207,6 +207,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .cycle-edit{margin-top:14px}
 .cycle-edit summary{cursor:pointer;font-size:13px;color:var(--muted);width:fit-content}
 .cycle-edit summary:hover{color:var(--text)}
+.cycle-notice:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:14px;font-size:13px;color:var(--warn)}
 .cycle-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:12px}
 .cycle-bar label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
 .cycle-bar input{height:36px;width:auto}
@@ -232,7 +233,6 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 @media (prefers-reduced-motion:reduce){.spin{animation:none}.btn{transition:none}html{scroll-behavior:auto}}
 @media (max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding:32px 0}
-  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .two-col,.two-col.even{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:560px){
@@ -242,8 +242,8 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
   .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .top-actions{gap:0}
   .kpi{padding:14px 14px 16px}.kpi-val{font-size:25px}
-  #spend-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #spend-kpis .kpi:last-child{grid-column:1/-1}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis .kpi:last-child{grid-column:1/-1}
   .proj-controls{grid-template-columns:minmax(0,1fr)}
   .chart-wrap{height:270px}
   .seg button{height:34px}
@@ -351,6 +351,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         <h2>This pay cycle</h2>
         <p id="cycle-label"></p>
       </div>
+      <p class="cycle-notice" id="cycle-notice" hidden></p>
       <div class="kpis" id="spend-kpis"></div>
       <details class="cycle-edit">
         <summary>Change payday dates</summary>
@@ -374,6 +375,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
       </div>
     </div>
   </section>
+  <p class="note page-version" id="page-version"></p>
 </div>
 
 <div id="modal-overlay" class="modal-overlay">
@@ -385,9 +387,6 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <label for="modal-gemini">Gemini API key</label>
     <input id="modal-gemini" type="password" autocomplete="off" placeholder="AIza…">
     <p class="hint">Only used when you ask for a check-in. Stored in this browser only.</p>
-    <label for="modal-pea-sent">Usual PEA buffer (€), used until you log this cycle’s</label>
-    <input id="modal-pea-sent" type="number" min="0" step="10" inputmode="numeric" autocomplete="off">
-    <p class="hint">Out-of-budget spending and everyday overspending are taken from it. Budgets are changed in Money Manager.</p>
     <div class="modal-actions">
       <button type="button" class="btn" onclick="hideSettings()">Cancel</button>
       <button type="button" class="btn btn-primary" onclick="saveSettings()">Save</button>
@@ -416,9 +415,9 @@ const LS_BALANCES = 'wallet_balances';
 const LS_GEMINI = 'gemini_api_key';
 const LS_EXPORT_URL = 'wallet_export_webapp_url';
 const LS_VAULT_PASS = 'dashboard_vault_pass';
-const LS_PEA_SENT = 'dashboard_pea_sent';
 const LS_NW_LOG = 'dashboard_nw_log';
 const LS_GEMINI_LAST = 'dashboard_gemini_last';
+const SS_RELOADED_FOR = 'dashboard_reloaded_for';
 const ENC_SNAPSHOT_URL = './data/wallet-snapshot.enc';
 
 const DAY_MS = 86400000;
@@ -435,7 +434,7 @@ const HISTORY_STALE_DAYS = 3;
 const RELOAD_FRESH_MS = 5 * 60000;
 /** The folder of WalletExport.gs. Only its owner can open it. */
 const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1npXyzRNG1e41XoQ6v5wfTq78UT1hn-L_';
-const NEEDED_BUDGETS = ['Overall Budget', 'Boursobank Budget', 'Food & Groceries'];
+const NEEDED_BUDGETS = ['Food & Groceries'];
 const RANGE_MONTHS = { '3m': 3, '1y': 12, max: null };
 
 function storedNumber(key, fallback) {
@@ -634,6 +633,7 @@ async function openVault(passphrase) {
   dropReconstructedLogEntries();
   vaultUnlocked = true;
   mountDashboard();
+  renderPageVersion(false);
   setLockedUI(false);
   renderAll();
   hydrateCheckin();
@@ -766,12 +766,13 @@ function applyBalancesPayload(b) {
   else derivePeaMonthlyFromFinary();
 }
 
-/** Money logged into the BoursoBank LDDS in the Savings profile, or null when that could not be read. */
+/** Money logged in and out of the BoursoBank LDDS in the Savings profile, oldest first, or null when that could not be read. */
 function readBufferEntries(profile) {
   if (!profile || !Array.isArray(profile.history)) return null;
   return profile.history
     .map(e => ({ date: new Date(e.date), amount: +e.delta }))
-    .filter(e => e.amount > 0 && !isNaN(e.date));
+    .filter(e => e.amount && !isNaN(e.date))
+    .sort((a, b) => a.date - b.date);
 }
 
 function applySnapshotData(data) {
@@ -1134,10 +1135,10 @@ function nthLastBusinessDay(y, monthIndex0, n) {
 }
 
 /** The day a month's cycle starts: a date you entered, else 26 December, else the payslip or the business-day rule. */
-function paydayInMonth(y, monthIndex0) {
+function paydayInMonth(y, monthIndex0, extra = loadExtraPaydays()) {
   const d = new Date(y, monthIndex0, 1);
   const prefix = toISODateLocal(d).slice(0, 8);
-  const known = loadExtraPaydays().filter(s => s.startsWith(prefix)).pop()
+  const known = extra.filter(s => s.startsWith(prefix)).pop()
     || (d.getMonth() === 11 ? prefix + DECEMBER_CYCLE_DAY : null)
     || PAYDAY_SEED_ISO.find(s => s.startsWith(prefix));
   if (known) return { date: parseISODateLocal(known), known: true };
@@ -1161,12 +1162,33 @@ function resolveSpendCycle(asOf = new Date()) {
   if (manual && day >= manual.start && day < manual.end) {
     return cycleBetween(manual.start, manual.end, 'manual');
   }
+  return paydayCycle(day);
+}
+
+/** The cycle from paydays alone. With `extra` empty, the dates you entered are left out. */
+function paydayCycle(day, extra = loadExtraPaydays()) {
   const y = day.getFullYear();
   let m = day.getMonth();
-  if (paydayInMonth(y, m).date > day) m -= 1;
-  const start = paydayInMonth(y, m).date;
-  const next = paydayInMonth(y, m + 1);
+  if (paydayInMonth(y, m, extra).date > day) m -= 1;
+  const start = paydayInMonth(y, m, extra).date;
+  const next = paydayInMonth(y, m + 1, extra);
   return cycleBetween(start, next.date, next.known ? 'known' : 'predicted');
+}
+
+/** What to say while dates you entered change the running cycle, in this cycle or a later one. Empty otherwise. */
+function enteredDatesNote() {
+  const now = new Date();
+  const used = resolveSpendCycle(now);
+  const auto = paydayCycle(startOfLocalDay(now.getFullYear(), now.getMonth() + 1, now.getDate()), []);
+  if (+used.start === +auto.start && +used.end === +auto.end) return '';
+  return `Pay cycle set by dates you entered: ${used.label}. Automatic dates: ${auto.label}.`;
+}
+
+function renderCycleNotice() {
+  const note = enteredDatesNote();
+  const el = document.getElementById('cycle-notice');
+  el.hidden = !note;
+  el.innerHTML = note && `${note} <button type="button" class="btn" onclick="resetSpendCycleToAuto()">Use automatic dates</button>`;
 }
 
 function applySpendCycleFromUI() {
@@ -1275,70 +1297,41 @@ function computeFoodGroceries(txs) {
   return { limit, spent, spentToday, daysLeft, perDay };
 }
 
-/** A Money Manager budget by name, and what its categories cost this cycle. Null when there is no such budget. */
-function budgetStatus(txs, name) {
+/** Whether Money Manager has this budget, with an amount and categories. */
+function hasBudget(name) {
   const budget = STATE.budgets.find(b => String(b.name || '').trim().toLowerCase() === name);
-  if (!budget?.categories?.length || !(+budget.amount > 0)) return null;
-  const spent = monthBucket(txs).filter(t => isExpenseTx(t) && budget.categories.includes(t.category))
-    .reduce((s, t) => s + Math.abs(t.amount), 0);
-  return { limit: +budget.amount, spent, left: +budget.amount - spent, categories: budget.categories };
-}
-
-/** The whole month: rent, subscriptions and everyday spending. */
-function leftToSpend(txs) {
-  return budgetStatus(txs, 'overall budget');
-}
-
-/** Bills paid from the salary account. Everything else is paid from the everyday and PEA money. */
-const BILL_CATEGORIES = ['Rent', 'Subscriptions', 'Gas & Electricity'];
-
-/**
- * What should reach the PEA after the cycle: the money sent for it, less what everyday spending takes beyond its
- * own budget, less every one-off (spending that is neither everyday nor a bill). One-offs come largest first.
- */
-function expectedForPea(txs) {
-  const everyday = budgetStatus(txs, 'boursobank budget');
-  if (!everyday) return null;
-  const { amount: sent, source } = peaBuffer();
-  const over = Math.max(0, -everyday.left);
-  const oneOffs = monthBucket(txs)
-    .filter(t => isExpenseTx(t) && !everyday.categories.includes(t.category) && !BILL_CATEGORIES.includes(t.category))
-    .map(t => ({ name: (t.memo || '').trim() || t.category || 'Other', amount: Math.abs(t.amount) }))
-    .sort((a, b) => b.amount - a.amount);
-  const oneOffTotal = oneOffs.reduce((s, t) => s + t.amount, 0);
-  return { sent, source, over, oneOffs, oneOffTotal, amount: Math.max(0, sent - over - oneOffTotal) };
-}
-
-/** What lowered the PEA money, for the tile. */
-function peaMoneyNote(pea) {
-  const less = [];
-  if (pea.oneOffTotal >= 1) {
-    const names = pea.oneOffs.slice(0, 2).map(t => esc(t.name)).join(', ');
-    const more = pea.oneOffs.length - 2;
-    less.push(`${blur(fmt(pea.oneOffTotal))} out of budget (${names}${more > 0 ? ` and ${more} more` : ''})`);
-  }
-  if (pea.over >= 1) less.push(`${blur(fmt(pea.over))} over your everyday budget`);
-  const note = less.length ? `${blur(fmt(pea.sent))} less ${less.join(' and ')}` : `All ${blur(fmt(pea.sent))} still there`;
-  if (pea.source === 'logged') return note;
-  return `${note}. Usual amount: ${pea.source === 'unread' ? 'your logged buffer could not be read' : 'no buffer logged this cycle yet'}`;
+  return !!budget?.categories?.length && +budget.amount > 0;
 }
 
 /**
- * What the PEA money started from this cycle: everything logged into the buffer since the cycle began,
- * so an edited entry and a separate top-up both count. Money logged out is ignored, because it is either
- * last cycle's transfer to the PEA or spending that already counts as such.
+ * The PEA money: the BoursoBank LDDS balance logged in the Savings profile this cycle, or null when none is.
+ * It is the real balance, updated after each withdrawal, so spending must not be taken off it again.
+ * Separate top-ups and withdrawals add up. Withdrawals use up what was left from earlier cycles first,
+ * so moving last cycle's money to the PEA does not touch the new buffer.
+ * Cycle dates entered by hand can start a few days after the real payday, when the buffer was already logged.
  */
 function peaBuffer() {
-  const usual = stagingTarget();
-  if (!STATE.bufferEntries) return { amount: usual, source: 'unread' };
   const { start, end } = resolveSpendCycle();
-  const logged = STATE.bufferEntries.filter(e => e.date >= start && e.date < end);
-  if (!logged.length) return { amount: usual, source: 'usual' };
-  return { amount: logged.reduce((sum, e) => sum + e.amount, 0), source: 'logged' };
+  const paydays = [-1, 0].map(m => paydayInMonth(start.getFullYear(), start.getMonth() + m, []).date);
+  const from = paydays.find(d => d < start && dayDiff(d, start) <= 7) || start;
+  const sum = list => list.reduce((total, e) => total + e.amount, 0);
+  const entries = STATE.bufferEntries || [];
+  const current = entries.filter(e => e.date >= from && e.date < end);
+  const added = current.filter(e => e.amount > 0);
+  if (!added.length) return null;
+  const earlier = Math.max(0, sum(entries.filter(e => e.date < from)));
+  const withdrawn = -sum(current.filter(e => e.amount < 0));
+  return Math.max(0, sum(added) - Math.max(0, withdrawn - earlier));
 }
 
-/** The usual monthly buffer, for when none is logged yet. The Settings value wins. */
-function stagingTarget() { return +localStorage.getItem(LS_PEA_SENT) || (STATE.peaMonthly || 700) + 200; }
+/** Where the PEA figure comes from, or why there is none. */
+function peaBufferNote(amount) {
+  if (amount != null) return `From your Savings profile, backed up ${ageLabel(STATE.walletUpdatedAt)}`;
+  if (!STATE.bufferEntries) return 'Your Savings profile could not be read';
+  const last = STATE.bufferEntries.filter(e => e.amount > 0).pop();
+  return 'No buffer logged this cycle yet' + (last
+    ? `. Last one: ${blur(fmt(last.amount))} on ${last.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '');
+}
 
 /* ── Rendering ── */
 
@@ -1388,27 +1381,12 @@ function kpiTile({ label, value, tone = '', sub = '', progress = null }) {
 const blur = s => `<span class="blur-val">${s}</span>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function renderKpis(txs) {
-  const c = cycleTotals(txs);
+function renderKpis() {
   const g = peaGain();
   const gap = LIVRET_TARGET - STATE.livretA;
-  const month = leftToSpend(txs);
-  const pea = expectedForPea(txs);
-  const signed = v => (v < 0 ? '−' : '') + fmt(v);
+  const pea = peaBuffer();
   document.getElementById('kpis').innerHTML = [
-    kpiTile(month ? {
-      label: 'Left to spend',
-      value: signed(month.left),
-      tone: month.left < 0 ? 'neg' : '',
-      sub: `of ${blur(fmt(month.limit))}, ${plural(c.daysLeft, 'day')} left`,
-      progress: month.spent / month.limit,
-    } : { label: 'Left to spend', value: '—', sub: 'No “Overall Budget” in Money Manager' }),
-    kpiTile(pea ? {
-      label: 'Expected for the PEA',
-      value: fmt(pea.amount),
-      sub: peaMoneyNote(pea),
-      progress: pea.amount / pea.sent,
-    } : { label: 'Expected for the PEA', value: '—', sub: 'No “Boursobank Budget” in Money Manager' }),
+    kpiTile({ label: 'Expected for the PEA', value: pea == null ? '—' : fmt(pea), sub: peaBufferNote(pea) }),
     kpiTile(g ? {
       label: 'PEA gain',
       value: fmtDelta(g.gain, null),
@@ -1565,12 +1543,12 @@ function dataSources() {
   } else if (older(STATE.walletUpdatedAt, SPEND_STALE_HOURS)) {
     addIssue('spending', 'Spending', 'warn', age(STATE.walletUpdatedAt), `The spending loaded, but the Money Manager backup is old. ${backup}`, folder);
   } else if (!STATE.bufferEntries) {
-    addIssue('spending', 'Spending', 'warn', 'PEA buffer missing', 'The movements loaded, but not the PEA buffer you log in the Savings profile of Money Manager, so Expected for the PEA starts from your usual amount. Check that the profile is still called Savings and its wallet Boursobank, back up to Google Drive, then press Refresh.', folder);
+    addIssue('spending', 'Spending', 'warn', 'PEA buffer missing', 'The movements loaded, but not the PEA buffer you log in the Savings profile of Money Manager, so Expected for the PEA is empty. Check that the profile is still called Savings and its wallet Boursobank, back up to Google Drive, then press Refresh.', folder);
   } else {
     add('spending', 'Spending', 'ok', age(STATE.walletUpdatedAt), 'Money Manager movements, the same ones as in your Google Sheet, and the PEA buffer from your Savings profile. The age is that of the backup on Drive.');
   }
 
-  const missing = NEEDED_BUDGETS.filter(name => !budgetStatus(STATE.transactions, name.toLowerCase()));
+  const missing = NEEDED_BUDGETS.filter(name => !hasBudget(name.toLowerCase()));
   if (!STATE.budgets.length) {
     addIssue('budgets', 'Budgets', 'err', 'none loaded', `No budgets came from Money Manager. ${backup}`);
   } else if (missing.length) {
@@ -1662,7 +1640,8 @@ function renderAll() {
   if (projMonthly == null && STATE.peaMonthly > 0) projMonthly = STATE.peaMonthly;
   recordNwSnapshot();
   renderHero();
-  renderKpis(txs);
+  renderCycleNotice();
+  renderKpis();
   renderSpend(txs);
   renderBudgets(txs);
   renderPeaHoldings();
@@ -1908,9 +1887,6 @@ function drawWealthChart() {
 function showSettings() {
   document.getElementById('modal-gemini').value = localStorage.getItem(LS_GEMINI) || '';
   document.getElementById('modal-export-url').value = localStorage.getItem(LS_EXPORT_URL) || '';
-  const sent = document.getElementById('modal-pea-sent');
-  sent.value = localStorage.getItem(LS_PEA_SENT) || '';
-  sent.placeholder = stagingTarget();
   document.getElementById('modal-overlay').style.display = 'flex';
   document.getElementById('modal-export-url').focus();
 }
@@ -1921,7 +1897,7 @@ function hideSettings() {
 function saveSettings() {
   // A result from another key says nothing about the new one.
   if (document.getElementById('modal-gemini').value.trim() !== (localStorage.getItem(LS_GEMINI) || '')) localStorage.removeItem(LS_GEMINI_LAST);
-  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL], ['modal-pea-sent', LS_PEA_SENT]].forEach(([id, key]) => {
+  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL]].forEach(([id, key]) => {
     const value = document.getElementById(id).value.trim();
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
@@ -2083,8 +2059,7 @@ function buildCheckinDossier(txs) {
   const inc = curIncome.inc;
   const prevExp = prev.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
   const prevInc = prevIncome.inc;
-  const forPea = expectedForPea(all);
-  const budgetLeft = leftToSpend(all);
+  const forPea = peaBuffer();
   const hero = computeHeroNwBoost();
   const livretGap = Math.max(0, LIVRET_TARGET - (STATE.livretA || 0));
   const saved = inc - exp;
@@ -2271,7 +2246,7 @@ function buildCheckinDossier(txs) {
     spendCycleLabel: cycle.label,
     spendCycleStart: toISODateLocal(cycle.start),
     spendCycleEnd: toISODateLocal(cycle.end),
-    exp, inc, prevExp, prevInc, forPea, budgetLeft, hero, livretGap,
+    exp, inc, prevExp, prevInc, forPea, hero, livretGap,
     catNow: catNow.slice(0, 14),
     unusualCats,
     topExpenses,
@@ -2370,10 +2345,8 @@ function buildCheckinPrompt(ctx) {
     accounts: ctx.accounts,
     cashflowThisCycle: { income: Math.round(ctx.inc), spend: Math.round(ctx.exp), saved: Math.round(ctx.inc - ctx.exp) },
     cashflowPreviousCycle: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
-    leftToSpendThisCycle: ctx.budgetLeft ? Math.round(ctx.budgetLeft.left) : null,
-    expectedForPeaAfterCycle: ctx.forPea ? Math.round(ctx.forPea.amount) : null,
-    peaBufferThisCycle: ctx.forPea ? { eur: Math.round(ctx.forPea.sent), loggedByMe: ctx.forPea.source === 'logged' } : null,
-    peaMoneyLoweredBy: ctx.forPea ? { everydayOverBudget: Math.round(ctx.forPea.over), oneOffs: ctx.forPea.oneOffs.slice(0, 8) } : null,
+    // The balance logged now, already net of what was withdrawn. null = not logged yet.
+    expectedForPeaAfterCycle: ctx.forPea == null ? null : Math.round(ctx.forPea),
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),
     unusualSpendVsLastMonth: ctx.unusualCats.map(c => ({
       name: c.name,
@@ -2513,13 +2486,51 @@ async function refreshCheckin() {
   btn.disabled = false;
 }
 
+/* ── Page version ── */
+
+/** When the page on screen was published. Browsers take it from the Last-Modified header. */
+function renderPageVersion(outdated) {
+  const at = new Date(document.lastModified);
+  const el = document.getElementById('page-version');
+  if (!el) return;
+  el.innerHTML = `Page version: ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ` +
+    at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+    (outdated ? '. A newer one is out. <button type="button" class="btn" onclick="location.reload()">Reload</button>' : '');
+}
+
+/** Load a newer published page by itself, unless that would lose something you typed or lock the dashboard. */
+async function checkPageVersion() {
+  renderPageVersion(false);
+  try {
+    // `reload` also replaces the browser's saved copy, so the reload below cannot bring the old page back.
+    const res = await fetch(location.href.split('#')[0], { cache: 'reload' });
+    const latest = res.ok ? Date.parse(res.headers.get('last-modified')) : NaN;
+    if (!(latest - Date.parse(document.lastModified) > 1000)) return;
+    const settingsOpen = document.getElementById('modal-overlay')?.style.display === 'flex';
+    const typing = !vaultUnlocked && document.getElementById('unlock-pass')?.value;
+    const wouldLock = vaultUnlocked && !localStorage.getItem(LS_VAULT_PASS);
+    // Once per version, so a server that still answers with the old page cannot cause a loop.
+    if (settingsOpen || typing || wouldLock || sessionStorage.getItem(SS_RELOADED_FOR) === String(latest)) {
+      renderPageVersion(true);
+      return;
+    }
+    sessionStorage.setItem(SS_RELOADED_FOR, String(latest));
+    location.reload();
+  } catch (e) { console.warn('Version check failed:', e); }
+}
+
 /* ── Start ── */
 
 (async () => {
   guardUnlockOverlay();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSettings(); });
   // The ages move on while the page is in the background.
-  document.addEventListener('visibilitychange', () => { if (vaultUnlocked && !document.hidden) renderStatus(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (vaultUnlocked) renderStatus();
+    checkPageVersion();
+  });
+  checkPageVersion();
   // Canvas text does not update by itself when the web font arrives.
   document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') drawWealthChart(); });
   const pass = localStorage.getItem(LS_VAULT_PASS);

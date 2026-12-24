@@ -70,45 +70,26 @@ test('an early December salary counts in the cycle that starts on the 26th', () 
   assert.equal(p.cycleTotals(p.STATE.transactions).inc, 2950);
   assert.equal(p.cycleIncomeDetail(p.STATE.transactions, new Date('2026-12-28')).inc, 3000);
 });
-test('left to spend and the PEA amount follow their own budgets', () => {
-  const p = load('2026-12-10T10:00:00');
-  const own = [
-    { name: 'Overall Budget', amount: 1000, categories: ['Rent', 'Food', 'Subscriptions'] },
-    { name: 'Boursobank Budget', amount: 300, categories: ['Food'] },
-  ];
-  const txs = food => [tx('12/02/2026, 09:00', -500, 'Rent'), tx('12/03/2026, 09:00', -food, 'Food'), tx('12/04/2026, 09:00', -400, 'Out of budget', 'Coat')];
-  p.applySnapshotData({ transactions: txs(200), balances, budgets: own });
-  assert.equal(p.leftToSpend(p.STATE.transactions).left, 300);
-  const pea = p.expectedForPea(p.STATE.transactions);
-  assert.equal(pea.amount, 500, 'the bill leaves it alone, the one-off does not');
-  assert.match(p.peaMoneyNote(pea), /400.* out of budget \(Coat\)/);
-  p.applySnapshotData({ transactions: txs(350), balances, budgets: own });
-  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 450);
-  p.store.set('dashboard_pea_sent', '500');
-  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 50);
-  p.STATE.budgets = [];
-  assert.equal(p.leftToSpend([]), null);
-  assert.equal(p.expectedForPea([]), null);
-});
-test('the PEA amount starts from the buffer logged this cycle', () => {
-  const p = load('2026-12-24T10:00:00');
-  const own = [{ name: 'Boursobank Budget', amount: 300, categories: ['Food'] }];
-  const pea = history => {
-    p.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: history && { boursoLdds: 0, history } });
-    const { sent, source } = p.expectedForPea(p.STATE.transactions);
-    return `${sent} ${source}`;
-  };
+test('the PEA amount is the balance logged this cycle, with nothing taken off', () => {
   const row = (date, delta) => ({ date: date + 'T11:00:00', delta });
-  assert.equal(pea([row('2026-10-28', 700), row('2026-11-26', 640)]), '640 logged', 'an edited entry, without the cycle before');
-  assert.equal(pea([row('2026-11-26', 600), row('2026-12-23', 40)]), '640 logged', 'a separate top-up');
-  assert.equal(pea([row('2026-11-26', 600), row('2026-11-27', -700)]), '600 logged', 'money moved out');
-  assert.equal(pea([row('2026-10-28', 700)]), '900 usual');
-  assert.match(p.peaMoneyNote(p.expectedForPea([])), /no buffer logged/);
-  assert.equal(pea([]), '900 usual');
-  assert.equal(pea(null), '900 unread');
-  const q = load('2026-12-27T10:00:00');
-  q.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: { history: [row('2026-11-26', 640), row('2026-12-26', 610)] } });
-  assert.equal(q.expectedForPea([]).sent, 610);
+  const spent = [tx('12/04/2026, 09:00', -400, 'Out of budget', 'Coat')];
+  const pea = (history, now = '2026-12-24T10:00:00', storage) => {
+    const p = load(now, storage);
+    p.applySnapshotData({ transactions: spent, balances, budgets, savingsProfile: history && { history } });
+    return { amount: p.peaBuffer(), note: p.peaBufferNote(p.peaBuffer()) };
+  };
+  assert.equal(pea([row('2026-10-28', 700), row('2026-11-26', 640)]).amount, 640, 'an edited entry, without the cycle before');
+  assert.equal(pea([row('2026-11-26', 600), row('2026-12-07', -50), row('2026-12-23', 40)]).amount, 590, 'separate withdrawal and top-up');
+  const next = '2026-12-28T10:00:00';
+  assert.equal(pea([row('2026-11-26', 640), row('2026-12-26', 610)], next).amount, 610);
+  assert.equal(pea([row('2026-11-26', 640), row('2026-12-26', 610), row('2026-12-27', -640)], next).amount, 610, 'last money moved to the PEA');
+  const none = pea([row('2026-11-26', 640)], next);
+  assert.equal(none.amount, null);
+  assert.match(none.note, /No buffer logged this cycle yet.*640.*26 Nov/);
+  assert.equal(pea([]).amount, null);
+  assert.match(pea(null).note, /could not be read/);
+  const late = { dashboard_spend_cycle: '{"start":"2026-11-27","end":"2026-12-26"}', dashboard_paydays_extra: '["2026-11-27","2026-12-26"]' };
+  assert.equal(pea([row('2026-10-28', 700), row('2026-11-26', 640)], undefined, late).amount, 640, 'cycle dates entered a little after payday');
 });
 test('payday itself starts the new cycle', () => {
   const p = load(0);
@@ -121,6 +102,15 @@ test('manual dates do not leak into the previous cycle', () => {
   assert.equal(days(p, cycle), '2026-12-23 2027-01-27');
   assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date(+cycle.start - 1)).end), '2026-12-26');
   assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date('2026-12-21')).start), '2026-11-25');
+});
+test('dates you entered are pointed out while they change the cycle', () => {
+  const at = (now, start, end) => load(now, start && {
+    dashboard_spend_cycle: JSON.stringify({ start, end }), dashboard_paydays_extra: JSON.stringify([start, end]) }).enteredDatesNote();
+  assert.equal(at('2026-12-24T10:00:00'), '');
+  assert.equal(at('2026-12-24T10:00:00', '2026-11-25', '2026-12-26'), '', 'same as automatic');
+  assert.match(at('2026-12-24T10:00:00', '2026-11-30', '2026-12-26'), /30 Nov .*Automatic dates: 25 Nov/);
+  assert.equal(at('2026-12-27T10:00:00', '2026-11-30', '2026-12-26'), '', 'no effect on the next cycle');
+  assert.match(at('2026-12-30T10:00:00', '2026-11-30', '2026-12-28'), /28 Dec .*Automatic dates: 26 Dec/, 'still in effect in the next cycle');
 });
 test('clock change does not lose a day', () => {
   const p = load('2027-04-05T10:00:00', { dashboard_spend_cycle: '{"start":"2027-03-25","end":"2027-04-27"}' });
@@ -270,7 +260,7 @@ test('model thoughts are never shown', () => {
 test('source labels tell apart working, old and failed', () => {
   const url = { wallet_export_webapp_url: 'https://example.com/exec' };
   const p = load('2026-12-24T10:00:00+01:00', url);
-  const names = ['Overall Budget', 'Boursobank Budget', 'Food & Groceries'];
+  const names = ['Food & Groceries', 'Other'];
   const good = {
     transactions: [tx('12/23/2026, 09:00', -10, 'Food')], refreshMeta: { walletUpdatedAt: '2026-12-24T07:00:00Z' },
     budgets: names.map(name => ({ name, amount: 100, categories: ['Food'] })),
