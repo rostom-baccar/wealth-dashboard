@@ -44,7 +44,7 @@ Green = working, yellow = loaded but old or incomplete, red = did not load. Clic
 | Google Drive | the Refresh is still running | no URL in Settings, or the last Refresh failed |
 | Finary | balances over 36 hours old | no balances in the data |
 | Banks to Finary | a bank last reached over 3 days ago | |
-| Spending | Money Manager backup over 3 days old | no movements, or the backup is unreadable |
+| Spending | Money Manager backup over 3 days old, or the PEA buffer in its Savings profile could not be read | no movements, or the backup is unreadable |
 | Budgets | one the key figures need is missing | no budgets |
 | History | last recorded day over 3 days ago | no recorded history |
 | Gemini (only once a key was used) | | the last check-in failed |
