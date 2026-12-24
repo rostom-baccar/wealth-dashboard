@@ -85,6 +85,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Pay cycles start on payday, except December's, which starts on the 26th
 - **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request
 - **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle
+- A label per data source (green, yellow, red) and a **Fix** button, see [SETUP-REFRESH.md](./SETUP-REFRESH.md)
 - Hide amounts
 
 After a change, run `node scripts/audit-checkin.mjs`. Update `LIVRET_RATE` in `index.html` when the Livret A rate changes.

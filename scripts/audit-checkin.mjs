@@ -32,7 +32,7 @@ function load(now, storage = {}) {
     },
   };
   vm.createContext(page);
-  vm.runInContext(script.slice(0, start) + '\n;globalThis.STATE = STATE;', page);
+  vm.runInContext(script.slice(0, start) + '\n;globalThis.STATE = STATE; globalThis.setLive = v => { live = v; };', page);
   return page;
 }
 
@@ -246,6 +246,44 @@ test('check-in covers surplus, memos and the PEA split', () => {
 });
 test('model thoughts are never shown', () => {
   assert.equal(load(0).extractGeminiText({ candidates: [{ content: { parts: [{ text: 'hm', thought: true }, { text: 'Answer' }] } }] }), 'Answer');
+});
+test('source labels tell apart working, old and failed', () => {
+  const url = { wallet_export_webapp_url: 'https://example.com/exec' };
+  const p = load('2026-12-24T10:00:00+01:00', url);
+  const names = ['Overall Budget', 'Boursobank Budget', 'Food & Groceries'];
+  const good = {
+    transactions: [tx('12/23/2026, 09:00', -10, 'Food')], refreshMeta: { walletUpdatedAt: '2026-12-24T07:00:00Z' },
+    budgets: names.map(name => ({ name, amount: 100, categories: ['Food'] })),
+    balances: { ...balances, balanceDate: '2026-12-23T05:00:00Z', nwHistory: [{ date: '2026-12-23', nw: 21000 }] },
+  };
+  const tones = () => Object.fromEntries(p.dataSources().map(s => [s.id, s.tone]));
+  const all = { drive: 'ok', finary: 'ok', banks: 'ok', spending: 'ok', budgets: 'ok', history: 'ok' };
+  p.setLive({ state: 'ok', at: +new Date('2026-12-24T10:00:00+01:00') });
+  p.applySnapshotData(good);
+  assert.deepEqual(tones(), all);
+  p.applySnapshotData({ ...good, refreshMeta: { walletUpdatedAt: '2026-12-20T07:00:00Z' }, budgets: good.budgets.slice(1),
+    balances: { ...good.balances, updatedAt: '2026-12-22T08:00:00Z', balanceDate: '2026-12-19T05:00:00Z', nwHistory: [{ date: '2026-12-20', nw: 1 }] } });
+  assert.deepEqual(tones(), { drive: 'ok', finary: 'warn', banks: 'warn', spending: 'warn', budgets: 'warn', history: 'warn' });
+
+  const q = load('2026-12-24T10:00:00+01:00');
+  q.applySnapshotData({ transactions: [], balances: {} });
+  assert.deepEqual(Array.from(q.dataSources(), s => s.id + ' ' + s.tone), ['drive err', 'finary err', 'spending err', 'budgets err', 'history err']);
+
+  p.applySnapshotData(good);
+  p.setLive({ state: 'idle' });
+  assert.deepEqual(tones(), { ...all, drive: 'warn' });
+  p.setLive({ state: 'failed', message: 'the address could not be loaded', fromScript: false });
+  assert.deepEqual(tones(), { ...all, drive: 'err' });
+  p.setLive({ state: 'failed', message: 'wallet-database not found in x', fromScript: true });
+  assert.deepEqual(tones(), { ...all, drive: 'err', spending: 'err' });
+});
+test('a reload without balances keeps the date of the ones still shown', () => {
+  const p = load(0);
+  p.applyBalancesPayload(balances);
+  p.applySnapshotData({ transactions: [], balances: {} });
+  assert.equal(p.STATE.pea, 12000);
+  assert.equal(p.STATE.balanceDate, balances.updatedAt);
+  assert.equal(p.STATE.finaryMissing, true);
 });
 test('inline handlers and looked-up ids exist', () => {
   for (const [, fn] of html.matchAll(/ on\w+="(?:if\([^)]*\))?(\w+)\(/g)) assert(script.includes(`function ${fn}(`), fn);
