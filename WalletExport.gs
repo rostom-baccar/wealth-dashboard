@@ -383,10 +383,17 @@ function upsertJsonFile_(folder, name, json) {
 }
 
 function readSiblingJson_(folder, name) {
+  // Drive allows several files with the same name (a Finary sync can add a new copy
+  // instead of overwriting), and iteration order is undefined — always read the newest.
   const files = folder.getFilesByName(name);
-  if (!files.hasNext()) return null;
+  let newest = null;
+  while (files.hasNext()) {
+    const f = files.next();
+    if (!newest || f.getLastUpdated().getTime() > newest.getLastUpdated().getTime()) newest = f;
+  }
+  if (!newest) return null;
   try {
-    return JSON.parse(files.next().getBlob().getDataAsString());
+    return JSON.parse(newest.getBlob().getDataAsString());
   } catch (e) {
     Logger.log('Could not parse ' + name + ': ' + e.message);
     return null;
