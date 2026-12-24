@@ -3,229 +3,234 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1422">
 <title>Rostom</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151e2f'/%3E%3Cpath d='M7 22l6-7 5 4 7-10' fill='none' stroke='%23d6b679' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
-
 :root {
-  --night: #070d16;
-  --deep: #0b1524;
-  --panel: #101c2c;
-  --panel-2: #152436;
-  --line: rgba(126, 160, 211, 0.14);
-  --text: #eef3f8;
-  --muted: #8b9aab;
-  --aegean: #7ea0d3;
-  --aegean-deep: #3d608f;
-  --ink-blue: #0a3663;
-  --gold: #e8c46a;
-  --gold-dim: rgba(232, 196, 106, 0.14);
-  --ok: #6bcf9b;
-  --bad: #e88a8a;
-  --font: "Plus Jakarta Sans", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --ground: #0d1422;
+  --panel: #151e2f;
+  --raised: #22304a;
+  --line: rgba(222, 228, 240, 0.12);
+  --line-strong: rgba(222, 228, 240, 0.24);
+  --text: #f4f2ec;
+  --muted: #a2abbc;
+  --brass: #d6b679;
+  --brass-ink: #1c1607;
+  --ok: #86d3a8;
+  --bad: #f0a08c;
+  --pea: #b98f45;
+  --livret: #4f8fd6;
+  --pee: #c06a92;
+  --cash: #8b93a3;
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --serif: "Source Serif 4", Georgia, serif;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bot: env(safe-area-inset-bottom, 0px);
-  --radius: 12px;
-  --shadow: 0 12px 40px -12px rgba(7, 13, 22, 0.65), 0 4px 16px -4px rgba(10, 54, 99, 0.25);
+  --radius: 10px;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;background:var(--ground)}
 body{
-  font-family:var(--font);color:var(--text);
-  background:
-    radial-gradient(1000px 600px at 15% -5%, rgba(61,96,143,0.35), transparent 55%),
-    radial-gradient(800px 500px at 95% 10%, rgba(232,196,106,0.08), transparent 45%),
-    linear-gradient(180deg, #0a1422 0%, var(--night) 40%, #060a12 100%);
-  min-height:100%;font-size:14px;line-height:1.5;
-  padding:calc(18px + var(--safe-top)) 18px calc(48px + var(--safe-bot));
+  font-family:var(--font);color:var(--text);background:var(--ground);
+  min-height:100%;font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;
+  font-variant-numeric:lining-nums tabular-nums;
+  padding:calc(20px + var(--safe-top)) 24px calc(56px + var(--safe-bot));
 }
-body.locked{overflow:hidden;padding:0;background:var(--night)}
+button,input,select{font-family:inherit}
+body.locked{overflow:hidden;padding:0}
 body.locked #app-mount{display:none!important}
 body.locked #unlock-overlay{display:flex!important}
 body:not(.locked) #unlock-overlay{display:none!important}
 
+/* Unlock */
 #unlock-overlay{
   position:fixed;inset:0;z-index:2147483647;display:none;
-  align-items:center;justify-content:center;
-  background:
-    radial-gradient(700px 420px at 40% 30%, rgba(61,96,143,0.4), transparent),
-    var(--night);
-  isolation:isolate;
+  align-items:center;justify-content:center;background:var(--ground);isolation:isolate;
 }
-.unlock-card{
-  width:min(420px,92vw);background:rgba(16,28,44,0.92);
-  border:1px solid var(--line);border-radius:var(--radius);
-  box-shadow:var(--shadow);overflow:hidden;
-  backdrop-filter:blur(16px);
+.unlock-card{width:min(380px,88vw)}
+.unlock-brand{font-family:var(--serif);font-size:44px;letter-spacing:-0.02em;line-height:1;margin-bottom:12px}
+.unlock-card p{color:var(--muted);margin-bottom:28px}
+.unlock-card label{display:block;font-size:13px;margin-bottom:6px;font-weight:500}
+.unlock-card input[type=password]{margin-bottom:14px}
+.unlock-card .row{display:flex;align-items:center;gap:8px;font-weight:400;color:var(--muted);margin-bottom:12px;cursor:pointer}
+.unlock-card .row input{accent-color:var(--brass);width:15px;height:15px}
+.unlock-err{min-height:20px;color:var(--bad);font-size:13px;margin-bottom:8px}
+.unlock-card .btn{width:100%;height:44px;font-size:14px}
+.unlock-card input[type=password],.modal input,.cycle-bar input{
+  width:100%;height:42px;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;
+  background:var(--ground);color:var(--text);font-size:14px;color-scheme:dark;
 }
-.unlock-stripe{height:3px;background:linear-gradient(90deg,var(--aegean),var(--gold))}
-.unlock-inner{padding:28px 26px 26px}
-.unlock-brand{
-  font-weight:700;font-size:clamp(34px,8vw,44px);
-  letter-spacing:-0.04em;line-height:.95;margin-bottom:10px;
-  background:linear-gradient(135deg,#fff 30%,var(--aegean));
-  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
-}
-.unlock-card p{color:var(--muted);font-size:13px;margin-bottom:18px;max-width:34em}
-.unlock-card label{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;font-weight:500}
-.unlock-card input[type=password]{
-  width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;
-  background:var(--deep);color:var(--text);font:500 14px/1.2 var(--mono);margin-bottom:12px;
-}
-.unlock-card input[type=password]:focus{outline:none;border-color:var(--aegean);box-shadow:0 0 0 3px rgba(126,160,211,.15)}
-.unlock-card .row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:14px;cursor:pointer}
-.unlock-err{min-height:18px;color:var(--bad);font-size:12px;margin-bottom:8px}
-.unlock-card button{
-  width:100%;padding:13px;border:0;border-radius:10px;cursor:pointer;
-  background:var(--aegean);color:var(--night);font:600 14px/1 var(--font);
-}
-.unlock-card button:hover{background:#95b4e0}
 
-.shell{position:relative;z-index:1;max-width:960px;margin:0 auto}
-.topbar{
-  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
-  margin-bottom:12px;
-}
-.topbar-meta{font-family:var(--mono);font-size:11px;color:var(--muted)}
-.top-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+/* Header */
+.shell{max-width:1120px;margin:0 auto}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.brand{font-family:var(--serif);font-size:22px;letter-spacing:-0.01em;line-height:1.2}
+.topbar-meta{font-size:12px;color:var(--muted)}
+.top-actions{display:flex;gap:4px;align-items:center}
 .btn{
-  border:1px solid var(--line);background:rgba(16,28,44,0.55);color:var(--text);
-  padding:9px 13px;border-radius:10px;font:600 12px/1 var(--font);
-  cursor:pointer;transition:background .15s,border-color .15s,transform .15s;
-  backdrop-filter:blur(8px);
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 13px;
+  border:1px solid var(--line-strong);border-radius:8px;background:transparent;color:var(--text);
+  font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s,color .15s;
 }
-.btn:hover{background:var(--panel-2);border-color:rgba(126,160,211,.35)}
-.btn-primary{background:var(--aegean);color:var(--night);border-color:transparent}
-.btn-primary:hover{background:#95b4e0}
-.btn.refreshing{opacity:.5;pointer-events:none}
-.tog-wrap{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;font-weight:500}
-.tog{position:relative;width:34px;height:18px}
-.tog input{opacity:0;position:absolute;width:0;height:0}
-.tog-sl{position:absolute;inset:0;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid var(--line);transition:.2s}
-.tog-sl::before{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--muted);top:2px;left:2px;transition:.2s}
-.tog input:checked+.tog-sl{background:var(--aegean-deep);border-color:var(--aegean)}
-.tog input:checked+.tog-sl::before{transform:translateX(14px);background:#fff}
-.status-row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+.btn:hover{background:var(--raised)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn-quiet{border-color:transparent;color:var(--muted)}
+.btn-quiet:hover{color:var(--text)}
+.btn-primary{background:var(--brass);color:var(--brass-ink);border-color:transparent;font-weight:600}
+.btn-primary:hover{background:#e4c890}
+.top-actions .btn-primary{margin-left:8px}
+.btn.refreshing{opacity:.55;pointer-events:none}
+.btn input{position:absolute;opacity:0;width:0;height:0}
+.btn:has(input:checked){background:var(--raised);color:var(--text)}
+.btn:has(input:focus-visible){outline:2px solid var(--brass);outline-offset:2px}
+.icon{width:16px;height:16px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.status-row{padding-top:14px}
 .status-row:empty{display:none}
-.pill{
-  font-size:11px;padding:4px 10px;border-radius:999px;font-weight:600;
-  border:1px solid var(--line);color:var(--muted);background:rgba(16,28,44,.5)
-}
-.pill-err{color:var(--bad);border-color:rgba(232,138,138,.3);background:rgba(232,138,138,.08)}
-.pill-warn,.pill-load{color:var(--gold);border-color:rgba(232,196,106,.3);background:var(--gold-dim)}
+.pill{display:inline-block;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line-strong)}
+.pill-err{color:var(--bad);border-color:rgba(240,160,140,.4)}
+.pill-warn,.pill-load{color:var(--brass);border-color:rgba(214,182,121,.4)}
 
-.hero{
-  margin:0 0 14px;padding:24px;border-radius:18px;
-  background:linear-gradient(205deg, #163154 0%, #0c1a2e 48%, #081018 100%);
-  border:1px solid var(--line);box-shadow:var(--shadow);
-}
-.hero-kicker{font-size:13px;color:var(--muted);font-weight:600}
-.hero-amount{
-  font-family:var(--mono);font-weight:600;font-size:clamp(36px,7vw,56px);
-  letter-spacing:-0.035em;color:#fff;line-height:1.1;margin:4px 0 6px;
-}
-.hero-delta-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.hero-delta{font-family:var(--mono);font-weight:600;font-size:17px}
+/* Net worth */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 64px;align-items:end;padding:44px 0 40px}
+.hero-kicker{font-size:15px;color:var(--muted)}
+.hero-amount{font-family:var(--serif);font-weight:400;font-size:clamp(54px,8vw,88px);letter-spacing:-0.035em;line-height:1.05;margin:2px 0 12px;white-space:nowrap}
+.hero-delta-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.hero-delta{font-weight:600;font-size:16px}
 .hero-delta.up{color:var(--ok)}.hero-delta.down{color:var(--bad)}.hero-delta.flat{color:var(--muted)}
-.hero-since{font-size:13px;color:var(--muted)}
+.hero-since{color:var(--muted)}
 .hero-vs select{
-  background:rgba(7,13,22,0.45);border:1px solid var(--line);border-radius:999px;
-  color:var(--text);font:600 12px/1 var(--font);padding:7px 10px;cursor:pointer;
+  appearance:none;height:30px;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:8px;color:var(--text);
+  font-size:13px;font-weight:500;cursor:pointer;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23a2abbc' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center/10px;
 }
 .hero-vs select option{background:var(--panel);color:var(--text)}
-.hero-split{margin:18px 0 0}
 .hero-split[hidden]{display:none}
-.hero-mix-bar{display:flex;gap:2px;width:100%;height:10px;border-radius:99px;overflow:hidden}
+.hero-mix-bar{display:flex;gap:2px;width:100%;height:12px;border-radius:3px;overflow:hidden;margin-bottom:8px}
 .hero-mix-seg{min-width:3px;height:100%}
-[data-key="pea"]{--key:var(--gold)}
-[data-key="livret"]{--key:var(--aegean)}
-[data-key="pee"]{--key:var(--ok)}
-[data-key="cash"]{--key:var(--muted)}
+[data-key="pea"]{--key:var(--pea)}
+[data-key="livret"]{--key:var(--livret)}
+[data-key="pee"]{--key:var(--pee)}
+[data-key="cash"]{--key:var(--cash)}
 .hero-mix-seg,.hero-mix-dot{background:var(--key)}
-.hero-mix-legend{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:10px;font-size:13px;color:var(--muted)}
-.hero-mix-legend strong{font-family:var(--mono);color:var(--text);font-weight:600}
-.hero-mix-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.hero-mix-row{display:grid;grid-template-columns:minmax(0,1fr) 48px 96px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);text-align:right}
+.hero-mix-row:last-child{border-bottom:0;padding-bottom:0}
+.hero-mix-row span:first-child{text-align:left}
+.hero-mix-row strong{font-weight:600;font-size:15px}
+.hero-mix-pct{color:var(--muted)}
+.hero-mix-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:10px}
 
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0 0 18px}
-.kpi{padding:16px;border-radius:var(--radius);border:1px solid var(--line);background:rgba(16,28,44,0.72);min-width:0}
-.kpi-lbl{font-size:13px;color:var(--muted);font-weight:600}
-.kpi-val{font-family:var(--mono);font-size:25px;font-weight:600;letter-spacing:-0.02em;margin:6px 0 4px}
-.kpi-sub{font-size:12px;color:var(--muted)}
+/* Key figures: one panel, ruled into cells */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+#spend-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi{display:flex;flex-direction:column;padding:18px 20px 20px;background:var(--panel);min-width:0}
+.kpi-lbl{font-size:13px;color:var(--muted)}
+.kpi-val{font-family:var(--serif);font-size:30px;letter-spacing:-0.02em;line-height:1.2;margin:6px 0 4px;white-space:nowrap}
+.kpi-sub{font-size:13px;line-height:1.45;color:var(--muted)}
+.kpi .track{margin-top:12px}
 .pos{color:var(--ok)}.neg{color:var(--bad)}
-.block{margin:0 0 30px;min-width:0}
-.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px}
-.section-head h2{font-size:19px;font-weight:700;letter-spacing:-0.02em}
-.section-head p{color:var(--muted);font-size:13px}
-.chart-controls{display:flex;flex-wrap:wrap;gap:8px}
-.seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;border:1px solid var(--line);background:rgba(16,28,44,.6)}
-.seg button{border:0;background:transparent;padding:8px 12px;border-radius:9px;font:600 12px/1 var(--font);color:var(--muted);cursor:pointer}
-.seg button.on{background:var(--aegean);color:var(--night)}
-.chart-wrap{
-  position:relative;height:300px;width:100%;margin-bottom:8px;border-radius:var(--radius);
-  background:rgba(16,28,44,0.72);border:1px solid var(--line);padding:16px 12px 10px;
-}
-.note{font-size:12px;color:var(--muted)}
-.muted{color:var(--muted);font-size:13px}
-.seg[hidden],.proj-controls[hidden]{display:none}
-.proj-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 12px}
-.proj-slider{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:rgba(16,28,44,.72)}
-.proj-slider span{font-size:12px;color:var(--muted)}
-.proj-slider strong{color:var(--text);font-family:var(--mono)}
-.proj-slider input{width:100%;accent-color:var(--aegean)}
-.month-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
-@media(max-width:740px){.month-grid{grid-template-columns:minmax(0,1fr);gap:0}}
-.cycle-edit summary{cursor:pointer;font-size:13px;color:var(--muted)}
-.cycle-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:10px}
-.cycle-bar label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.cycle-bar input{font:500 13px var(--font);color:var(--text);color-scheme:dark;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
-.feed-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
-.feed-cat{font-weight:600;overflow-wrap:anywhere}
-.feed-meta{color:var(--muted);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
-.feed-amt{font-family:var(--mono);font-weight:600;white-space:nowrap;text-align:right}
-.feed-amt small{display:block;font-size:12px;font-weight:500;margin-top:2px}
-.budget-row{margin:0 0 16px}
-.budget-head{display:flex;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;margin-bottom:6px}
-.budget-head .blur-val{font-family:var(--mono);white-space:nowrap}
-.track{height:7px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden}
-.fill{height:100%;background:var(--aegean);border-radius:99px}
-.fill.over{background:var(--bad)}
-.kpi .track{height:5px;margin-top:8px}
-.ai-brief{padding:16px;border-radius:14px;background:rgba(16,28,44,.55);border:1px solid var(--line);color:rgba(238,243,248,.85);line-height:1.6}
-.ai-brief p+p{margin-top:.85em}
-.ai-status{margin-top:8px;font-size:12px;color:var(--muted)}
-.modal-overlay{display:none;position:fixed;inset:0;z-index:1000;background:rgba(7,13,22,.72);align-items:center;justify-content:center;padding:20px;backdrop-filter:blur(6px)}
-.modal{width:min(420px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
-.modal-pad{padding:22px}
-.modal h3{font-size:20px;font-weight:700;margin-bottom:14px}
-.modal .hint{font-size:12px;color:var(--muted);margin-bottom:16px}
-.modal label{display:block;font-size:13px;margin-bottom:5px;font-weight:600}
-.modal input{
-  width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;
-  background:var(--deep);color:var(--text);font:500 13px/1.2 var(--mono);margin-bottom:6px;
-}
-.modal-actions{display:flex;gap:8px;margin-top:8px}
-.modal-actions .btn{flex:1;padding:12px}
+
+/* Tabs */
 .tabs{
-  display:flex;gap:4px;padding:4px;margin:0 0 18px;
-  border:1px solid var(--line);border-radius:14px;background:rgba(16,28,44,.85);
-  position:sticky;top:calc(8px + var(--safe-top));z-index:20;backdrop-filter:blur(12px);
+  display:flex;gap:28px;margin:36px 0 28px;border-bottom:1px solid var(--line);background:var(--ground);
+  position:sticky;top:0;z-index:20;padding-top:var(--safe-top);
 }
-.tab-btn{flex:1;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:11px 14px;border-radius:10px;font:600 13px/1 var(--font)}
-.tab-btn.on{background:var(--aegean);color:var(--night)}
+.tab-btn{border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;color:var(--muted);cursor:pointer;padding:12px 2px;font-size:15px;font-weight:500}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.on{color:var(--text);border-bottom-color:var(--brass)}
 .tab-panel{display:none}
 .tab-panel.on{display:block}
-:is(button,select,input,summary):focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* Sections */
+.block{margin:0 0 44px;min-width:0}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px 14px;flex-wrap:wrap;min-height:36px;margin-bottom:14px}
+.section-head h2{font-family:var(--serif);font-size:23px;font-weight:500;letter-spacing:-0.01em;line-height:1.25}
+.section-head p{color:var(--muted)}
+.two-col{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 56px}
+.two-col.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.chart-controls{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:8px;background:var(--panel)}
+.seg button{border:0;background:transparent;height:30px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--raised);color:var(--text)}
+.chart-wrap{position:relative;height:340px;width:100%;margin-bottom:10px}
+.note{font-size:13px;color:var(--muted)}
+.muted{color:var(--muted)}
+.seg[hidden],.proj-controls[hidden]{display:none}
+.proj-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 36px;margin:0 0 20px}
+.proj-slider{display:flex;flex-direction:column;gap:8px}
+.proj-slider span{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.proj-slider strong{color:var(--text);font-weight:600}
+.proj-slider input{width:100%;accent-color:var(--brass)}
+
+/* Holdings */
+.holdings{width:100%;border-collapse:collapse}
+.holdings th{font-size:13px;font-weight:400;color:var(--muted);padding:0 0 8px;text-align:right}
+.holdings td{padding:13px 0;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.holdings :is(th,td):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.holdings :is(th,td)+:is(th,td){padding-left:16px}
+.holdings td:first-child,.holdings-value{font-weight:600}
+.holdings-pct{display:inline-block;min-width:58px;margin-left:6px}
+
+/* Lists */
+.feed-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.feed-cat{font-weight:500;overflow-wrap:anywhere}
+.feed-meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.feed-amt{font-weight:600;white-space:nowrap;text-align:right}
+.budget-row{padding:12px 0 16px;border-top:1px solid var(--line)}
+.budget-head{display:flex;justify-content:space-between;gap:10px;font-weight:500;margin-bottom:9px}
+.budget-head .blur-val{white-space:nowrap;font-weight:600}
+.budget-limit{color:var(--muted);font-weight:400}
+.track{height:6px;background:rgba(222,228,240,.12);border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--brass);border-radius:3px}
+.fill.over{background:var(--bad)}
+.cycle-edit{margin-top:14px}
+.cycle-edit summary{cursor:pointer;font-size:13px;color:var(--muted);width:fit-content}
+.cycle-edit summary:hover{color:var(--text)}
+.cycle-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:12px}
+.cycle-bar label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+.cycle-bar input{height:36px;width:auto}
+
+/* Check-in */
+.ai-brief{padding-top:13px;border-top:1px solid var(--line);font-size:15px;line-height:1.65;max-width:68ch}
+.ai-brief p+p{margin-top:.85em}
+.ai-status{margin-top:10px;font-size:13px;color:var(--muted)}
+
+/* Settings */
+.modal-overlay{display:none;position:fixed;inset:0;z-index:1000;background:rgba(5,8,15,.72);align-items:center;justify-content:center;padding:20px}
+.modal{width:min(440px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line-strong);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.modal-pad{padding:26px}
+.modal h3{font-family:var(--serif);font-size:23px;font-weight:500;margin-bottom:18px}
+.modal .hint{font-size:13px;color:var(--muted);margin:7px 0 20px}
+.modal label{display:block;margin-bottom:6px;font-weight:500}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end}
+
+:is(button,select,input,summary):focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,body.anon .chart-wrap{filter:blur(12px)!important;opacity:.15!important;user-select:none!important;pointer-events:none!important}
 .spin{display:inline-block;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spin{animation:none}html{scroll-behavior:auto}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}.btn{transition:none}html{scroll-behavior:auto}}
+@media (max-width:860px){
+  .hero{grid-template-columns:minmax(0,1fr);padding:32px 0}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .two-col,.two-col.even{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:560px){
-  .kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-  .kpi{padding:13px}.kpi-val{font-size:20px}
+  body{padding-left:16px;padding-right:16px}
+  .top-actions .btn{width:40px;height:40px;padding:0}
+  .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .top-actions{gap:0}
+  .kpi{padding:14px 14px 16px}.kpi-val{font-size:25px}
+  #spend-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #spend-kpis .kpi:last-child{grid-column:1/-1}
+  .proj-controls{grid-template-columns:minmax(0,1fr)}
+  .chart-wrap{height:270px}
+  .seg button{height:34px}
+  .holdings-pct{display:block;margin-left:0}
 }
 </style>
 </head>
@@ -233,33 +238,38 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 <div id="app-mount"></div>
 <template id="app-shell-template">
 <div id="app-shell" class="shell">
-  <div class="topbar">
-    <div class="topbar-meta" id="sync-time">Loading…</div>
-    <div class="top-actions">
-      <label class="tog-wrap">
-        <span>Hide amounts</span>
-        <span class="tog"><input type="checkbox" id="tog-anon" onchange="onAnonToggle()"><span class="tog-sl"></span></span>
-      </label>
-      <button class="btn" type="button" onclick="showSettings()">Settings</button>
-      <button class="btn" type="button" onclick="lockVault()">Lock</button>
-      <button class="btn btn-primary" type="button" id="refresh-btn" onclick="refreshAll()"><span id="refresh-icon">↻</span> Refresh</button>
+  <header class="topbar">
+    <div>
+      <div class="brand">Rostom</div>
+      <div class="topbar-meta" id="sync-time">Loading…</div>
     </div>
-  </div>
+    <div class="top-actions">
+      <label class="btn btn-quiet" title="Hide amounts">
+        <input type="checkbox" id="tog-anon" onchange="onAnonToggle()">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg><span class="btn-text">Hide amounts</span>
+      </label>
+      <button class="btn btn-quiet" type="button" title="Settings" onclick="showSettings()"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg><span class="btn-text">Settings</span></button>
+      <button class="btn btn-quiet" type="button" title="Lock" onclick="lockVault()"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="btn-text">Lock</span></button>
+      <button class="btn btn-primary" type="button" title="Refresh" id="refresh-btn" onclick="refreshAll()"><span id="refresh-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/></svg></span><span class="btn-text">Refresh</span></button>
+    </div>
+  </header>
   <div class="status-row" id="status-bar" role="status"></div>
 
   <section class="hero" aria-label="Net worth">
-    <div class="hero-kicker">Net worth</div>
-    <div class="hero-amount blur-val" id="nw-hero-val">—</div>
-    <div class="hero-delta-row">
-      <div class="hero-delta blur-val flat" id="hero-delta"></div>
-      <span class="hero-since" id="hero-since"></span>
-      <label class="hero-vs">
-        <select id="hero-vs" aria-label="Compare net worth against" onchange="onHeroVsChange()">
-          <option value="1m">1 month</option>
-          <option value="3m">3 months</option>
-          <option value="1y">1 year</option>
-        </select>
-      </label>
+    <div>
+      <div class="hero-kicker">Net worth</div>
+      <div class="hero-amount blur-val" id="nw-hero-val">—</div>
+      <div class="hero-delta-row">
+        <div class="hero-delta blur-val flat" id="hero-delta"></div>
+        <span class="hero-since" id="hero-since"></span>
+        <label class="hero-vs">
+          <select id="hero-vs" aria-label="Compare net worth against" onchange="onHeroVsChange()">
+            <option value="1m">1 month</option>
+            <option value="3m">3 months</option>
+            <option value="1y">1 year</option>
+          </select>
+        </label>
+      </div>
     </div>
     <div class="hero-split" id="hero-split"></div>
   </section>
@@ -304,17 +314,19 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
       <div class="chart-wrap"><canvas id="wealthChart" role="img" aria-label="Net worth chart"></canvas></div>
       <p class="note" id="wealth-note"></p>
     </div>
-    <div class="block">
-      <div class="section-head"><h2>PEA holdings</h2></div>
-      <div id="pea-holdings"></div>
-    </div>
-    <div class="block">
-      <div class="section-head">
-        <h2>Check-in</h2>
-        <button type="button" class="btn" id="ai-refresh-btn" onclick="refreshCheckin()">Write check-in</button>
+    <div class="two-col">
+      <div class="block">
+        <div class="section-head"><h2>PEA holdings</h2></div>
+        <div id="pea-holdings"></div>
       </div>
-      <div class="ai-brief" id="ai-body"></div>
-      <p class="ai-status" id="ai-status"></p>
+      <div class="block">
+        <div class="section-head">
+          <h2>Check-in</h2>
+          <button type="button" class="btn" id="ai-refresh-btn" onclick="refreshCheckin()">Write check-in</button>
+        </div>
+        <div class="ai-brief" id="ai-body"></div>
+        <p class="ai-status" id="ai-status"></p>
+      </div>
     </div>
   </section>
 
@@ -336,7 +348,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         </div>
       </details>
     </div>
-    <div class="month-grid">
+    <div class="two-col even">
       <div class="block">
         <div class="section-head"><h2>Budgets</h2></div>
         <div id="budget-list"></div>
@@ -359,8 +371,8 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <input id="modal-gemini" type="password" autocomplete="off" placeholder="AIza…">
     <p class="hint">Only used when you ask for a check-in. Stored in this browser only.</p>
     <div class="modal-actions">
-      <button type="button" class="btn btn-primary" onclick="saveSettings()">Save</button>
       <button type="button" class="btn" onclick="hideSettings()">Cancel</button>
+      <button type="button" class="btn btn-primary" onclick="saveSettings()">Save</button>
     </div>
   </div></div>
 </div>
@@ -368,15 +380,14 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 
 <div id="unlock-overlay">
   <div class="unlock-card">
-    <div class="unlock-stripe"></div>
-    <div class="unlock-inner">
+    <div>
       <div class="unlock-brand">Rostom</div>
       <p>Dashboard is locked. Paste your Bitwarden passphrase to decrypt the vault on this device.</p>
       <label for="unlock-pass">Passphrase</label>
       <input id="unlock-pass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')submitUnlock()">
       <label class="row"><input type="checkbox" id="unlock-remember" checked> Remember this device</label>
       <div class="unlock-err" id="unlock-error" role="alert"></div>
-      <button type="button" id="unlock-btn" onclick="submitUnlock()">Unlock</button>
+      <button type="button" class="btn btn-primary" id="unlock-btn" onclick="submitUnlock()">Unlock</button>
     </div>
   </div>
 </div>
@@ -433,10 +444,13 @@ const STATE = emptyState();
 
 /* ── Formatting ── */
 
-function fmt(v) { return '€' + Math.abs(Math.round(v)).toLocaleString('fr-FR'); }
+/** French grouping uses a hair-thin space that disappears at small sizes. A normal one keeps €12 650 readable. */
+function groupDigits(n, opts) { return Math.abs(n).toLocaleString('fr-FR', opts).replace(/\u202f/g, '\u00a0'); }
+
+function fmt(v) { return '€' + groupDigits(Math.round(v)); }
 
 function fmt2(v) {
-  return '€' + Math.abs(Number(v)).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return '€' + groupDigits(Number(v), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function fmtSigned(v) { return (Math.round(v) < 0 ? '−' : '') + fmt(v); }
@@ -1210,9 +1224,10 @@ function renderHero() {
   split.innerHTML =
     `<div class="hero-mix-bar" aria-hidden="true">${parts.map(p =>
       `<div class="hero-mix-seg" data-key="${p.key}" style="flex:${p.v} 1 0"></div>`).join('')}</div>` +
-    `<div class="hero-mix-legend">${parts.map(p =>
-      `<span><i class="hero-mix-dot" data-key="${p.key}"></i>${p.lbl} <strong class="blur-val">${fmt(p.v)}</strong> ` +
-      `${Math.round(p.v / nw * 100)}%</span>`).join('')}</div>`;
+    parts.map(p =>
+      `<div class="hero-mix-row"><span><i class="hero-mix-dot" data-key="${p.key}"></i>${p.lbl}</span>` +
+      `<span class="hero-mix-pct">${Math.round(p.v / nw * 100)}%</span>` +
+      `<strong class="blur-val">${fmt(p.v)}</strong></div>`).join('');
 }
 
 function onHeroVsChange() {
@@ -1319,7 +1334,7 @@ function renderBudgets(txs) {
   el.innerHTML = rows.map(r => {
     const over = r.limit > 0 && r.spent > r.limit;
     const head = `<div class="budget-head"><span>${esc(r.name)}</span><span class="blur-val ${over ? 'neg' : ''}">` +
-      `${fmt(r.spent)}${r.limit ? ` / ${fmt(r.limit)}` : ''}</span></div>`;
+      `${fmt(r.spent)}${r.limit ? ` <span class="budget-limit">of ${fmt(r.limit)}</span>` : ''}</span></div>`;
     const bar = r.limit
       ? `<div class="track"><div class="fill ${over ? 'over' : ''}" style="width:${Math.min(100, Math.round(r.spent / r.limit * 100))}%"></div></div>`
       : '';
@@ -1332,22 +1347,26 @@ function renderPeaHoldings() {
   const rows = STATE.peaAlloc || [];
   if (!rows.length) { el.innerHTML = '<p class="muted">No holdings in the Finary data yet.</p>'; return; }
   const total = STATE.pea > 0 ? STATE.pea : rows.reduce((s, h) => s + (+h.value || 0), 0);
-  el.innerHTML = rows.map(h => {
-    const value = +h.value || 0;
-    const cost = (+h.shares || 0) * (+h.costBasis || 0);
-    const gain = value - cost;
-    const gainHtml = cost > 0
-      ? `<small class="${gain >= 0 ? 'pos' : 'neg'}">${fmtDelta(gain, gain / cost * 100)}</small>` : '';
-    return `<div class="feed-item"><div><div class="feed-cat">${esc(h.name || 'ETF')}</div>` +
-      `<div class="feed-meta">${(value / total * 100).toFixed(0)}% of PEA</div></div>` +
-      `<div class="feed-amt blur-val">${fmt(value)}${gainHtml}</div></div>`;
-  }).join('');
+  const pct = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%`;
+  el.innerHTML = '<table class="holdings"><thead><tr><th>Holding</th><th>Weight</th><th>Value</th><th>Gain</th></tr></thead><tbody>' +
+    rows.map(h => {
+      const value = +h.value || 0;
+      const cost = (+h.shares || 0) * (+h.costBasis || 0);
+      const gain = value - cost;
+      const gainHtml = cost > 0
+        ? `<span class="blur-val ${gain >= 0 ? 'pos' : 'neg'}">${fmtDelta(gain, null)} ` +
+          `<span class="holdings-pct">${pct(gain / cost * 100)}</span></span>` : '—';
+      return `<tr><td>${esc(h.name || 'ETF')}</td><td>${(value / total * 100).toFixed(0)}%</td>` +
+        `<td class="holdings-value"><span class="blur-val">${fmt(value)}</span></td><td>${gainHtml}</td></tr>`;
+    }).join('') + '</tbody></table>';
 }
 
 /** Freshness in the top bar. The status row stays empty unless something needs attention. */
 function renderStatus() {
+  // Non-breaking, so a narrow screen wraps between the two and not inside one.
+  const age = iso => ageLabel(iso).replace(/ /g, '\u00a0');
   document.getElementById('sync-time').textContent =
-    `Balances ${ageLabel(STATE.balanceDate)} · Spending ${ageLabel(STATE.walletUpdatedAt)}`;
+    `Balances\u00a0${age(STATE.balanceDate)}\u00a0· Spending\u00a0${age(STATE.walletUpdatedAt)}`;
   const warn = [];
   const stale = (iso, max) => { const h = hoursSince(iso); return h == null || h > max; };
   if (stale(STATE.balanceDate, FINARY_STALE_HOURS)) warn.push('Finary balances are out of date');
@@ -1433,6 +1452,50 @@ function rangeStart() {
   return d.setHours(0, 0, 0, 0);
 }
 
+/**
+ * Evenly spaced calendar ticks between two times: the 1st and 15th for short spans, then every
+ * 1, 2, 3, 6 months or whole years, whichever is the densest that fits in `maxTicks`.
+ */
+function timeTicks(min, max, maxTicks) {
+  const from = new Date(min);
+  const collect = (stepMonths, days) => {
+    const out = [];
+    for (let i = from.getFullYear() * 12 + from.getMonth(); ; i++) {
+      if (+new Date(0, i - 1900 * 12, 1) > max) return out;
+      if (i % stepMonths) continue;
+      days.forEach(day => {
+        const at = +new Date(Math.floor(i / 12), i % 12, day);
+        if (at >= min && at <= max) out.push(at);
+      });
+    }
+  };
+  let ticks = collect(1, [1, 15]);
+  for (const step of [1, 2, 3, 6, 12, 24, 60, 120]) {
+    if (ticks.length <= maxTicks) break;
+    ticks = collect(step, [1]);
+  }
+  return ticks.length > 1 ? ticks : [min, max];
+}
+
+/** Vertical rule under the hovered point. */
+const crosshairPlugin = {
+  id: 'crosshair',
+  beforeDatasetsDraw(chart) {
+    const active = chart.getActiveElements()[0];
+    if (!active) return;
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.strokeStyle = cssColor('--line-strong');
+    ctx.beginPath();
+    ctx.moveTo(active.element.x, chartArea.top);
+    ctx.lineTo(active.element.x, chartArea.bottom);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+function cssColor(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
 function drawWealthChart() {
   const canvas = document.getElementById('wealthChart');
   if (!canvas) return;
@@ -1470,25 +1533,50 @@ function drawWealthChart() {
   }
   const last = points[points.length - 1];
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
+  const tickLabel = (v, i) => {
+    if (projecting) return String(v);
+    const d = new Date(v);
+    if (d.getDate() !== 1 || wealthRange === '3m') return dateLabel(v, { day: 'numeric', month: 'short' });
+    return dateLabel(v, i === 0 || d.getMonth() === 0 ? { month: 'short', year: 'numeric' } : { month: 'short' });
+  };
+  const brass = cssColor('--brass');
+  const muted = cssColor('--muted');
+  const font = { family: cssColor('--font'), size: 12 };
   wealthChart = new Chart(canvas.getContext('2d'), {
     type: 'line',
     data: {
       datasets: [{
         label: 'Net worth',
         data: points,
-        borderColor: '#7ea0d3',
-        backgroundColor: 'rgba(126,160,211,0.12)',
-        borderWidth: 2.5,
-        pointRadius: points.length > 40 ? 0 : 2.5,
-        pointHoverRadius: 6,
+        borderColor: brass,
+        backgroundColor: ({ chart }) => {
+          if (!chart.chartArea) return 'transparent';
+          const fade = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
+          fade.addColorStop(0, 'rgba(214,182,121,0.20)');
+          fade.addColorStop(1, 'rgba(214,182,121,0)');
+          return fade;
+        },
+        borderWidth: 2,
+        borderJoinStyle: 'round',
+        // Only today (or the end of the projection) gets a marker.
+        pointRadius: ctx => (ctx.dataIndex === points.length - 1 ? 4.5 : 0),
+        pointHoverRadius: 5,
         pointHitRadius: 16,
-        pointBackgroundColor: '#7ea0d3',
+        pointBackgroundColor: brass,
+        pointHoverBackgroundColor: brass,
+        pointBorderColor: cssColor('--ground'),
+        pointBorderWidth: 2,
+        pointHoverBorderColor: cssColor('--ground'),
+        pointHoverBorderWidth: 2,
+        clip: 8,
         fill: true,
-        segment: { borderDash: ctx => (ctx.p1.raw.real && ctx.p0.raw.real ? undefined : [5, 5]) },
+        segment: { borderDash: ctx => (ctx.p1.raw.real && ctx.p0.raw.real ? undefined : [4, 5]) },
       }],
     },
+    plugins: [crosshairPlugin],
     options: {
       responsive: true,
+      layout: { padding: { top: 8, right: 8 } },
       maintainAspectRatio: false,
       animation: false,
       interaction: { mode: 'nearest', intersect: false, axis: 'x' },
@@ -1496,6 +1584,18 @@ function drawWealthChart() {
         legend: { display: false },
         tooltip: {
           displayColors: false,
+          backgroundColor: cssColor('--raised'),
+          borderColor: cssColor('--line-strong'),
+          borderWidth: 1,
+          cornerRadius: 8,
+          caretSize: 0,
+          caretPadding: 12,
+          padding: { x: 12, y: 9 },
+          titleColor: muted,
+          titleFont: { ...font, weight: 400 },
+          titleMarginBottom: 3,
+          bodyColor: cssColor('--text'),
+          bodyFont: { family: font.family, size: 15, weight: 600 },
           callbacks: {
             title: items => (items.length ? dateLabel(items[0].parsed.x, { day: 'numeric', month: 'short', year: 'numeric' }) : ''),
             label: c => fmtAxis(c.parsed.y) + (c.raw.real ? '' : ' (estimated)'),
@@ -1505,16 +1605,22 @@ function drawWealthChart() {
       scales: {
         // Linear, not category: points are unevenly spaced in time.
         x: {
-          type: 'linear', min, max: last ? last.x : undefined, grid: { display: false },
+          type: 'linear', min, max: last ? last.x : undefined,
+          grid: { display: false }, border: { color: cssColor('--line-strong') },
+          afterBuildTicks: axis => {
+            if (projecting || !last) return;
+            axis.ticks = timeTicks(axis.min, axis.max, Math.max(3, Math.floor(axis.width / 75))).map(value => ({ value }));
+          },
           ticks: {
-            color: '#8b9aab', font: { size: 11 }, maxRotation: 0, maxTicksLimit: 7,
+            color: muted, font, maxRotation: 0, maxTicksLimit: 7, padding: 6,
             precision: projecting ? 0 : undefined,
-            callback: v => dateLabel(v, wealthRange === '3m' ? { day: 'numeric', month: 'short' } : { month: 'short', year: '2-digit' }),
+            callback: tickLabel,
           },
         },
         y: {
-          ticks: { callback: v => fmtAxis(v), color: '#8b9aab', font: { size: 11 }, maxTicksLimit: 6 },
-          grid: { color: 'rgba(126,160,211,0.08)' },
+          ticks: { callback: v => fmtAxis(v), color: muted, font, maxTicksLimit: 6, padding: 10 },
+          grid: { color: cssColor('--line'), drawTicks: false },
+          border: { display: false },
         },
       },
     },
@@ -2114,6 +2220,8 @@ async function refreshCheckin() {
 (async () => {
   guardUnlockOverlay();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSettings(); });
+  // Canvas text does not update by itself when the web font arrives.
+  document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') drawWealthChart(); });
   const pass = localStorage.getItem(LS_VAULT_PASS);
   if (!pass) { showUnlockModal(); return; }
   try {
