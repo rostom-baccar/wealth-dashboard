@@ -3,22 +3,22 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d1f1a">
+<meta name="theme-color" content="#0d1422">
 <title>Rostom</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23142b25'/%3E%3Cpath d='M7 22l6-7 5 4 7-10' fill='none' stroke='%23d6b679' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23151e2f'/%3E%3Cpath d='M7 22l6-7 5 4 7-10' fill='none' stroke='%23d6b679' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 :root {
-  --ground: #0d1f1a;
-  --panel: #142b25;
-  --raised: #1e3c33;
-  --line: rgba(220, 232, 222, 0.12);
-  --line-strong: rgba(220, 232, 222, 0.24);
-  --text: #f3f0e6;
-  --muted: #9fb2a8;
+  --ground: #0d1422;
+  --panel: #151e2f;
+  --raised: #22304a;
+  --line: rgba(222, 228, 240, 0.12);
+  --line-strong: rgba(222, 228, 240, 0.24);
+  --text: #f4f2ec;
+  --muted: #a2abbc;
   --brass: #d6b679;
   --brass-ink: #1c1607;
   --ok: #86d3a8;
@@ -26,7 +26,7 @@
   --pea: #b98f45;
   --livret: #4f8fd6;
   --pee: #c06a92;
-  --cash: #8a9a92;
+  --cash: #8b93a3;
   --font: "IBM Plex Sans", system-ui, sans-serif;
   --serif: "Source Serif 4", Georgia, serif;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -106,7 +106,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-vs select{
   appearance:none;height:30px;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:8px;color:var(--text);
   font-size:13px;font-weight:500;cursor:pointer;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%239fb2a8' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center/10px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23a2abbc' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center/10px;
 }
 .hero-vs select option{background:var(--panel);color:var(--text)}
 .hero-split[hidden]{display:none}
@@ -185,7 +185,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .budget-head{display:flex;justify-content:space-between;gap:10px;font-weight:500;margin-bottom:9px}
 .budget-head .blur-val{white-space:nowrap;font-weight:600}
 .budget-limit{color:var(--muted);font-weight:400}
-.track{height:6px;background:rgba(220,232,222,.12);border-radius:3px;overflow:hidden}
+.track{height:6px;background:rgba(222,228,240,.12);border-radius:3px;overflow:hidden}
 .fill{height:100%;background:var(--brass);border-radius:3px}
 .fill.over{background:var(--bad)}
 .cycle-edit{margin-top:14px}
@@ -201,7 +201,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .ai-status{margin-top:10px;font-size:13px;color:var(--muted)}
 
 /* Settings */
-.modal-overlay{display:none;position:fixed;inset:0;z-index:1000;background:rgba(4,10,8,.72);align-items:center;justify-content:center;padding:20px}
+.modal-overlay{display:none;position:fixed;inset:0;z-index:1000;background:rgba(5,8,15,.72);align-items:center;justify-content:center;padding:20px}
 .modal{width:min(440px,100%);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line-strong);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .modal-pad{padding:26px}
 .modal h3{font-family:var(--serif);font-size:23px;font-weight:500;margin-bottom:18px}
