@@ -372,7 +372,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <p class="hint">Only used when you ask for a check-in. Stored in this browser only.</p>
     <label for="modal-pea-sent">Money sent for the PEA each month (€)</label>
     <input id="modal-pea-sent" type="number" min="0" step="10" inputmode="numeric" autocomplete="off">
-    <p class="hint">Overspending on everyday things is taken from it. Budgets are changed in Money Manager.</p>
+    <p class="hint">Out-of-budget spending and everyday overspending are taken from it. Budgets are changed in Money Manager.</p>
     <div class="modal-actions">
       <button type="button" class="btn" onclick="hideSettings()">Cancel</button>
       <button type="button" class="btn btn-primary" onclick="saveSettings()">Save</button>
@@ -1236,23 +1236,41 @@ function budgetStatus(txs, name) {
   return { limit: +budget.amount, spent, left: +budget.amount - spent, categories: budget.categories };
 }
 
-/** The whole month: rent, subscriptions and everyday spending. One-offs outside the budget are kept apart. */
+/** The whole month: rent, subscriptions and everyday spending. */
 function leftToSpend(txs) {
-  const month = budgetStatus(txs, 'overall budget');
-  if (!month) return null;
-  return { ...month, outside: cycleTotals(txs).exp - month.spent };
+  return budgetStatus(txs, 'overall budget');
 }
+
+/** Bills paid from the salary account. Everything else is paid from the everyday and PEA money. */
+const BILL_CATEGORIES = ['Rent', 'Subscriptions', 'Gas & Electricity'];
 
 /**
  * What should reach the PEA after the cycle: the money sent for it, less what everyday spending takes beyond its
- * own budget. Rent, subscriptions and one-offs are paid from other accounts, so they do not touch it.
+ * own budget, less every one-off (spending that is neither everyday nor a bill). One-offs come largest first.
  */
 function expectedForPea(txs) {
   const everyday = budgetStatus(txs, 'boursobank budget');
   if (!everyday) return null;
   const sent = stagingTarget();
-  const taken = Math.max(0, -everyday.left);
-  return { sent, taken, amount: Math.max(0, sent - taken) };
+  const over = Math.max(0, -everyday.left);
+  const oneOffs = monthBucket(txs)
+    .filter(t => isExpenseTx(t) && !everyday.categories.includes(t.category) && !BILL_CATEGORIES.includes(t.category))
+    .map(t => ({ name: (t.memo || '').trim() || t.category || 'Other', amount: Math.abs(t.amount) }))
+    .sort((a, b) => b.amount - a.amount);
+  const oneOffTotal = oneOffs.reduce((s, t) => s + t.amount, 0);
+  return { sent, over, oneOffs, oneOffTotal, amount: Math.max(0, sent - over - oneOffTotal) };
+}
+
+/** What lowered the PEA money, for the tile. */
+function peaMoneyNote(pea) {
+  const less = [];
+  if (pea.oneOffTotal >= 1) {
+    const names = pea.oneOffs.slice(0, 2).map(t => esc(t.name)).join(', ');
+    const more = pea.oneOffs.length - 2;
+    less.push(`${blur(fmt(pea.oneOffTotal))} out of budget (${names}${more > 0 ? ` and ${more} more` : ''})`);
+  }
+  if (pea.over >= 1) less.push(`${blur(fmt(pea.over))} over your everyday budget`);
+  return less.length ? `${blur(fmt(pea.sent))} less ${less.join(' and ')}` : `All ${blur(fmt(pea.sent))} still there`;
 }
 
 /** Money sent for the PEA each month. The Settings value wins. */
@@ -1318,16 +1336,13 @@ function renderKpis(txs) {
       label: 'Left to spend',
       value: signed(month.left),
       tone: month.left < 0 ? 'neg' : '',
-      sub: `of ${blur(fmt(month.limit))}, ${plural(c.daysLeft, 'day')} left` +
-        (month.outside >= 1 ? `. ${blur(fmt(month.outside))} more outside your budget` : ''),
+      sub: `of ${blur(fmt(month.limit))}, ${plural(c.daysLeft, 'day')} left`,
       progress: month.spent / month.limit,
     } : { label: 'Left to spend', value: '—', sub: 'No “Overall Budget” in Money Manager' }),
     kpiTile(pea ? {
       label: 'Expected for the PEA',
       value: fmt(pea.amount),
-      sub: pea.taken >= 1
-        ? `${blur(fmt(pea.sent))} less ${blur(fmt(pea.taken))} over your everyday budget`
-        : 'All of it. Everyday spending is within budget',
+      sub: peaMoneyNote(pea),
       progress: pea.amount / pea.sent,
     } : { label: 'Expected for the PEA', value: '—', sub: 'No “Boursobank Budget” in Money Manager' }),
     kpiTile(g ? {
@@ -2152,6 +2167,7 @@ function buildCheckinPrompt(ctx) {
     leftToSpendThisCycle: ctx.budgetLeft ? Math.round(ctx.budgetLeft.left) : null,
     expectedForPeaAfterCycle: ctx.forPea ? Math.round(ctx.forPea.amount) : null,
     sentForPeaEachMonth: Math.round(stagingTarget()),
+    peaMoneyLoweredBy: ctx.forPea ? { everydayOverBudget: Math.round(ctx.forPea.over), oneOffs: ctx.forPea.oneOffs.slice(0, 8) } : null,
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),
     unusualSpendVsLastMonth: ctx.unusualCats.map(c => ({
       name: c.name,
@@ -2181,7 +2197,7 @@ function buildCheckinPrompt(ctx) {
     })),
     peaHoldings: ctx.holdings,
     recentLivretWithdrawals: ctx.livretWd,
-    moneySystem: 'EOM Bourso LDDS staging → PEA; Livret A buffer floor €8000; LCL LDDS off-dashboard.',
+    moneySystem: 'EOM Bourso LDDS staging → PEA; Livret A buffer floor €8000; LCL LDDS off-dashboard. Out-of-budget spending lowers the PEA money, not the Livret A.',
   };
 
   // Keep the prompt under ~28k chars so Flash doesn't burn the output budget on a giant JSON dump.

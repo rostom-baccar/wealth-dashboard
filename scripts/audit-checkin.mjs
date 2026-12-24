@@ -76,15 +76,16 @@ test('left to spend and the PEA amount follow their own budgets', () => {
     { name: 'Overall Budget', amount: 1000, categories: ['Rent', 'Food', 'Subscriptions'] },
     { name: 'Boursobank Budget', amount: 300, categories: ['Food'] },
   ];
-  const txs = food => [tx('12/02/2026, 09:00', -500, 'Rent'), tx('12/03/2026, 09:00', -food, 'Food'), tx('12/04/2026, 09:00', -400, 'Out of budget')];
+  const txs = food => [tx('12/02/2026, 09:00', -500, 'Rent'), tx('12/03/2026, 09:00', -food, 'Food'), tx('12/04/2026, 09:00', -400, 'Out of budget', 'Coat')];
   p.applySnapshotData({ transactions: txs(200), balances, budgets: own });
   assert.equal(p.leftToSpend(p.STATE.transactions).left, 300);
-  assert.equal(p.leftToSpend(p.STATE.transactions).outside, 400);
-  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 900);
+  const pea = p.expectedForPea(p.STATE.transactions);
+  assert.equal(pea.amount, 500, 'the bill leaves it alone, the one-off does not');
+  assert.match(p.peaMoneyNote(pea), /400.* out of budget \(Coat\)/);
   p.applySnapshotData({ transactions: txs(350), balances, budgets: own });
-  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 850);
-  p.store.set('dashboard_pea_sent', '500');
   assert.equal(p.expectedForPea(p.STATE.transactions).amount, 450);
+  p.store.set('dashboard_pea_sent', '500');
+  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 50);
   p.STATE.budgets = [];
   assert.equal(p.leftToSpend([]), null);
   assert.equal(p.expectedForPea([]), null);
