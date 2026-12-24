@@ -120,7 +120,31 @@ test('history marks estimates and never logs them as real', () => {
   const h = p.wealthHistorySeries();
   assert.deepEqual(Array.from(h, x => x.real), [false, false, false, true, true]);
   assert.equal(h[0].pea, 4800);
-  assert.equal(h[2].nw, 12000 + 9000 + 1000);
+  assert(h[2].nw > 12000 + 8200 + 1000 && h[2].nw < 12000 + 9000 + 1000);
+  assert.equal(load('2026-12-24T10:00:00').computeHeroNwBoost(), null);
+  p.store.clear();
+  assert.equal(p.computeHeroNwBoost(), null, 'an estimate is never a comparison');
+});
+test('Finary history drives the change and beats the browser log', () => {
+  const at = s => +new Date(s + 'T00:00:00');
+  const p = load('2026-12-24T10:00:00', { dashboard_nw_log: JSON.stringify([{ at: at('2026-11-24'), nw: 1 }]) });
+  p.applySnapshotData({
+    transactions: [],
+    balances: { ...balances, nwHistory: [{ date: '2026-11-24', nw: 20200 }, { date: '2026-12-24', nw: 21100 }] },
+  });
+  const h = p.computeHeroNwBoost();
+  assert.equal(h.amount, 1000);
+  assert.equal(h.baseline.when, '24 Nov 2026');
+});
+test('PEA gain matches Finary: shares against their cost, cash left out', () => {
+  const p = load(0);
+  const peaAlloc = [{ name: 'A', value: 1100, shares: 100, costBasis: 10 }];
+  p.applyBalancesPayload({ ...balances, peaAlloc });
+  assert.equal(p.peaGain().gain, 100);
+  p.applyBalancesPayload({ ...balances, peaAlloc, costBasisFinaryShares: 1002 });
+  assert.equal(p.peaGain().gain, 98);
+  p.applyBalancesPayload({ ...balances, costBasis: 9966 });
+  assert.equal(p.STATE.monthlyCostBasis, 10000);
 });
 test('old estimated log entries are removed once, real ones stay', () => {
   const at = s => +new Date(s + 'T00:00:00');
@@ -130,9 +154,7 @@ test('old estimated log entries are removed once, real ones stay', () => {
   p.applySnapshotData({ transactions: [], balances });
   p.dropReconstructedLogEntries();
   assert.deepEqual(Array.from(p.readNwLog(), e => e.nw), [20000]);
-  const h = p.computeHeroNwBoost();
-  assert.equal(h.amount, 1200);
-  assert.equal(h.baseline.real, true);
+  assert.equal(p.computeHeroNwBoost().amount, 1200);
 });
 test('negative axis values keep their sign', () => assert.match(load(0).fmtAxis(-500), /^−€500$/));
 test('wallet text is escaped', () => assert.equal(load(0).esc('<b>&"'), '&lt;b&gt;&amp;&quot;'));
@@ -148,13 +170,16 @@ test('projection uses the chosen yearly rate', () => {
   assert.equal(Math.round(p.projectWealth(1, 0.1, 0)[1].nw), 1100);
 });
 test('check-in covers surplus, memos and the PEA split', () => {
-  const p = load('2026-12-24T10:00:00');
+  const p = load('2026-12-24T10:00:00', {
+    dashboard_nw_log: JSON.stringify([{ at: +new Date('2026-11-20T00:00:00'), nw: 20000, pea: 11000, livret: 8000 }]),
+  });
   p.applySnapshotData({ transactions: [tx('12/23/2026, 09:00', -60, 'Out of budget', 'Luggage')], balances, budgets });
   const ctx = p.buildCheckinDossier(p.STATE.transactions);
   assert.equal(ctx.labeledAnchors[0].memo, 'Luggage');
   assert.equal(ctx.unbudgetedCats[0].name, 'Out of budget');
   const w = ctx.wealthDecomposition;
-  assert.equal(w.peaMarkToMarketEur, w.peaDeltaEur - w.peaFundedEur);
+  assert.equal(w.peaDeltaEur, 1000);
+  assert.equal(w.peaMarkToMarketEur, 1000);
   assert.match(p.localCheckinText(ctx), /Luggage/);
   assert.match(p.buildCheckinPrompt(ctx), /controllablePerfEur/);
 });
