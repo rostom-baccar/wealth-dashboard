@@ -23,6 +23,7 @@
   --brass-ink: #1c1607;
   --ok: #86d3a8;
   --bad: #f0a08c;
+  --warn: #f2cf63;
   --pea: #b98f45;
   --livret: #4f8fd6;
   --pee: #c06a92;
@@ -70,7 +71,6 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .shell{max-width:1120px;margin:0 auto}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--line)}
 .brand{font-family:var(--serif);font-size:22px;letter-spacing:-0.01em;line-height:1.2}
-.topbar-meta{font-size:12px;color:var(--muted)}
 .top-actions{display:flex;gap:4px;align-items:center}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 13px;
@@ -89,11 +89,27 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .btn:has(input:checked){background:var(--raised);color:var(--text)}
 .btn:has(input:focus-visible){outline:2px solid var(--brass);outline-offset:2px}
 .icon{width:16px;height:16px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.status-row{padding-top:14px}
-.status-row:empty{display:none}
-.pill{display:inline-block;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line-strong)}
-.pill-err{color:var(--bad);border-color:rgba(240,160,140,.4)}
-.pill-warn,.pill-load{color:var(--brass);border-color:rgba(214,182,121,.4)}
+.status-row{display:flex;flex-wrap:wrap;gap:8px;padding-top:14px}
+.pill{
+  display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;border-radius:8px;border:1px solid var(--tone-line);
+  background:transparent;color:var(--text);font-size:13px;white-space:nowrap;cursor:pointer;transition:background .15s;
+}
+.pill:hover,.pill[aria-expanded="true"]{background:var(--raised)}
+.pill .icon{width:14px;height:14px;stroke-width:2.4}
+.pill .icon,.pill-state{color:var(--tone)}
+[data-tone="ok"]{--tone:var(--ok);--tone-line:rgba(134,211,168,.35)}
+[data-tone="warn"]{--tone:var(--warn);--tone-line:rgba(242,207,99,.4)}
+[data-tone="err"]{--tone:#ff7a6b;--tone-line:rgba(255,122,107,.55)}
+.status-row .btn-primary{height:32px}
+.status-detail:empty{display:none}
+.status-detail{margin-top:12px;padding:4px 18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.status-lead{padding:12px 0;color:var(--muted)}
+.status-item{display:flex;justify-content:space-between;align-items:center;gap:10px 24px;padding:13px 0}
+.status-item+.status-item,.status-lead+.status-item{border-top:1px solid var(--line)}
+.status-item strong{font-weight:600}
+.status-item strong span{color:var(--tone);font-weight:500}
+.status-item p{color:var(--muted);max-width:74ch;overflow-wrap:anywhere}
+.status-item .btn{text-decoration:none;flex:none}
 
 /* Net worth */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 64px;align-items:end;padding:44px 0 40px}
@@ -209,7 +225,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .modal label{display:block;margin-bottom:6px;font-weight:500}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end}
 
-:is(button,select,input,summary):focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+:is(button,a,select,input,summary):focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,body.anon .chart-wrap{filter:blur(12px)!important;opacity:.15!important;user-select:none!important;pointer-events:none!important}
 .spin{display:inline-block;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -220,6 +236,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
   .two-col,.two-col.even{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:560px){
+  .status-item{flex-direction:column;align-items:flex-start}
   body{padding-left:16px;padding-right:16px}
   .top-actions .btn{width:40px;height:40px;padding:0}
   .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -239,10 +256,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 <template id="app-shell-template">
 <div id="app-shell" class="shell">
   <header class="topbar">
-    <div>
-      <div class="brand">Rostom</div>
-      <div class="topbar-meta" id="sync-time">Loading…</div>
-    </div>
+    <div class="brand">Rostom</div>
     <div class="top-actions">
       <label class="btn btn-quiet" title="Hide amounts">
         <input type="checkbox" id="tog-anon" onchange="onAnonToggle()">
@@ -253,7 +267,8 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
       <button class="btn btn-primary" type="button" title="Refresh" id="refresh-btn" onclick="refreshAll()"><span id="refresh-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5"/></svg></span><span class="btn-text">Refresh</span></button>
     </div>
   </header>
-  <div class="status-row" id="status-bar" role="status"></div>
+  <div class="status-row" id="status-bar" role="group" aria-label="Data sources"></div>
+  <div class="status-detail" id="status-detail" role="status"></div>
 
   <section class="hero" aria-label="Net worth">
     <div>
@@ -403,6 +418,7 @@ const LS_EXPORT_URL = 'wallet_export_webapp_url';
 const LS_VAULT_PASS = 'dashboard_vault_pass';
 const LS_PEA_SENT = 'dashboard_pea_sent';
 const LS_NW_LOG = 'dashboard_nw_log';
+const LS_GEMINI_LAST = 'dashboard_gemini_last';
 const ENC_SNAPSHOT_URL = './data/wallet-snapshot.enc';
 
 const DAY_MS = 86400000;
@@ -412,6 +428,14 @@ const LIVRET_RATE = 0.017;
 /** Finary syncs daily; the wallet export is manual, so it gets more slack. */
 const FINARY_STALE_HOURS = 36;
 const SPEND_STALE_HOURS = 72;
+/** Finary's own connections to the banks, and the daily points of the history, can miss a weekend. */
+const BANK_STALE_HOURS = 72;
+const HISTORY_STALE_DAYS = 3;
+/** After a reload this recent, Fix goes straight to the steps that are left. */
+const RELOAD_FRESH_MS = 5 * 60000;
+/** The folder of WalletExport.gs. Only its owner can open it. */
+const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1npXyzRNG1e41XoQ6v5wfTq78UT1hn-L_';
+const NEEDED_BUDGETS = ['Overall Budget', 'Boursobank Budget', 'Food & Groceries'];
 const RANGE_MONTHS = { '3m': 3, '1y': 12, max: null };
 
 function storedNumber(key, fallback) {
@@ -433,6 +457,10 @@ let projMonthly = storedNumber('dashboard_proj_monthly', null);
 let projYears = storedNumber('dashboard_proj_years', 10);
 let projRate = storedNumber('dashboard_proj_rate', 7);
 let wealthChart = null;
+/** The latest Refresh of this visit: idle, loading, ok or failed. */
+let live = { state: 'idle' };
+/** Which source is explained under the labels: a source id, 'issues' or null. */
+let statusOpen = null;
 
 function emptyState() {
   return {
@@ -441,7 +469,7 @@ function emptyState() {
     monthlyCostBasis: 0, peaAlloc: [], peaContributions: [], livretHistory: [],
     peaSharesCost: 0, nwHistory: [],
     budgets: [], transactions: [],
-    balanceDate: null, lastSnapshotSync: null, walletUpdatedAt: null,
+    balanceDate: null, bankSyncedAt: null, finaryMissing: false, lastSnapshotSync: null, walletUpdatedAt: null,
   };
 }
 const STATE = emptyState();
@@ -609,10 +637,14 @@ async function openVault(passphrase) {
   setLockedUI(false);
   renderAll();
   hydrateCheckin();
+  // The vault is an old copy, so load the latest behind it. Not awaited: the saved numbers stay usable meanwhile.
+  if (getExportWebAppUrl()) refreshAll();
 }
 
 function showUnlockModal(errMsg) {
   vaultUnlocked = false;
+  live = { state: 'idle' };
+  statusOpen = null;
   Object.assign(STATE, emptyState());
   setLockedUI(true);
   const err = document.getElementById('unlock-error');
@@ -672,6 +704,7 @@ function persistBalancesState() {
       livretHistory: STATE.livretHistory,
       budgets: STATE.budgets,
       date: STATE.balanceDate,
+      balanceDate: STATE.bankSyncedAt,
     }));
   } catch (e) { console.warn('localStorage write:', e); }
 }
@@ -723,7 +756,12 @@ function applyBalancesPayload(b) {
   if (deposited > 0) STATE.monthlyCostBasis = deposited;
   if (Array.isArray(b.livretHistory)) STATE.livretHistory = b.livretHistory;
   if (Array.isArray(b.budgets) && b.budgets.length) STATE.budgets = b.budgets;
-  STATE.balanceDate = b.updatedAt || b.date || null;
+  // Without balances in it, a payload says nothing about the age of the ones already shown.
+  if (b.pea != null) {
+    STATE.balanceDate = b.updatedAt || b.date || null;
+    STATE.bankSyncedAt = b.balanceDate || null;
+    STATE.finaryMissing = false;
+  }
   if (+b.peaMonthly > 0) STATE.peaMonthly = +b.peaMonthly;
   else derivePeaMonthlyFromFinary();
 }
@@ -738,6 +776,7 @@ function applySnapshotData(data) {
   const meta = data.refreshMeta || {};
   STATE.lastSnapshotSync = data.lastSync || data.servedAt || null;
   STATE.walletUpdatedAt = meta.walletUpdatedAt || STATE.lastSnapshotSync;
+  STATE.finaryMissing = true;
   applyBalancesPayload(data.balances);
   // Staging comes from Money Manager's Savings profile, not from Finary.
   const staging = data.savingsProfile && data.savingsProfile.boursoLdds;
@@ -1439,23 +1478,156 @@ function renderPeaHoldings() {
     }).join('') + '</tbody></table>';
 }
 
-/** Freshness in the top bar. The status row stays empty unless something needs attention. */
-function renderStatus() {
-  // Non-breaking, so a narrow screen wraps between the two and not inside one.
-  const age = iso => ageLabel(iso).replace(/ /g, '\u00a0');
-  document.getElementById('sync-time').textContent =
-    `Balances\u00a0${age(STATE.balanceDate)}\u00a0· Spending\u00a0${age(STATE.walletUpdatedAt)}`;
-  const warn = [];
-  const stale = (iso, max) => { const h = hoursSince(iso); return h == null || h > max; };
-  if (stale(STATE.balanceDate, FINARY_STALE_HOURS)) warn.push('Finary balances are out of date');
-  if (stale(STATE.walletUpdatedAt, SPEND_STALE_HOURS)) warn.push('Spending is out of date');
-  setStatus(warn.length ? warn.join('. ') + '. Press Refresh.' : '', 'warn');
+/* ── Data sources ── */
+
+/**
+ * Every source behind the numbers: { id, name, tone, state, text, reload?, waiting?, action? }.
+ * `err` = it did not load, `warn` = it loaded but is old or incomplete, `ok` = working.
+ * `reload` marks what a Refresh can fix. `action` is the step that is left to you.
+ */
+function dataSources() {
+  const older = (iso, max) => { const h = hoursSince(iso); return h == null || h > max; };
+  const age = iso => (hoursSince(iso) == null ? 'date unknown' : ageLabel(iso));
+  const settings = { label: 'Open Settings', call: 'showSettings' };
+  const folder = { label: 'Open the Drive folder', href: DRIVE_FOLDER_URL };
+  const out = [];
+  const add = (id, name, tone, state, text, extra = {}) => out.push({ id, name, tone, state, text, ...extra });
+  /** Old or missing data is only the source's own fault once Drive has just been read. Before that, a reload comes first. */
+  const addIssue = (id, name, tone, state, text, action) => (live.state === 'ok'
+    ? add(id, name, tone, state, text, { reload: true, action })
+    : add(id, name, tone, state, 'This describes the copy on screen, not the latest data. It updates once Google Drive has loaded.', { reload: true, waiting: true }));
+
+  if (live.state === 'loading') {
+    add('drive', 'Google Drive', 'warn', 'loading…', 'Rebuilding the data from Drive. This can take up to 90 seconds.');
+  } else if (!getExportWebAppUrl()) {
+    add('drive', 'Google Drive', 'err', 'not set up', 'Paste your Apps Script web app URL in Settings. Without it, only the saved copy is shown.', { action: settings, reload: true });
+  } else if (live.state === 'failed') {
+    add('drive', 'Google Drive', 'err', 'failed', live.fromScript
+      ? `Your Apps Script answered with an error: ${live.message}. The numbers shown are from the last load that worked.`
+      : `Your Apps Script did not answer (${live.message}). If it keeps failing, check that the URL in Settings matches the active deployment under Deploy, Manage deployments.`,
+    { reload: true, action: { label: 'Open Apps Script', href: 'https://script.google.com/home' } });
+  } else if (live.state === 'ok') {
+    add('drive', 'Google Drive', 'ok', ageLabel(live.at), 'Finary balances, spending and budgets were all reloaded from Drive.');
+  } else {
+    add('drive', 'Google Drive', 'warn', 'not refreshed yet', 'You are looking at the saved copy. Refresh loads the latest data.', { reload: true });
+  }
+
+  const askSync = { label: 'Open Claude', href: 'https://claude.ai' };
+  if (STATE.finaryMissing) {
+    addIssue('finary', 'Finary', 'err', 'failed to load', 'The data came without Finary balances. Check that finary-balances.json is in the Drive folder.', folder);
+  } else if (older(STATE.balanceDate, FINARY_STALE_HOURS)) {
+    addIssue('finary', 'Finary', 'warn', age(STATE.balanceDate), 'The balances loaded, but they are old. This page cannot reach Finary: a daily task copies the balances to Drive around 08:13. If it was missed, ask Claude in your Wealth project to sync Finary, then press Refresh.', askSync);
+  } else {
+    add('finary', 'Finary', 'ok', age(STATE.balanceDate), 'PEA, Livret A and PEE balances, copied from Finary once a day.');
+  }
+
+  if (!STATE.finaryMissing) {
+    if (older(STATE.bankSyncedAt, BANK_STALE_HOURS)) {
+      addIssue('banks', 'Banks to Finary', 'warn', age(STATE.bankSyncedAt), hoursSince(STATE.bankSyncedAt) == null
+        ? 'The Finary data does not say when your banks were last reached. The next daily copy should fill this in.'
+        : 'Finary has not reached at least one of your banks since then, so its balance may be old. Reconnect that bank in Finary. The next daily copy brings it here.',
+      { label: 'Open Finary', href: 'https://app.finary.com' });
+    } else {
+      add('banks', 'Banks to Finary', 'ok', age(STATE.bankSyncedAt), 'When Finary last reached your banks. With several, this is the oldest.');
+    }
+  }
+
+  const backup = 'In Money Manager on your phone, back up to Google Drive, then press Refresh.';
+  if (live.state === 'failed' && live.fromScript && /wallet-database|sqlite/i.test(live.message)) {
+    add('spending', 'Spending', 'err', 'failed to load', `The Money Manager backup on Drive is missing or unreadable. ${backup}`, { reload: true, action: folder });
+  } else if (!STATE.transactions.length) {
+    addIssue('spending', 'Spending', 'err', 'nothing loaded', `No movements came from Money Manager. ${backup}`, folder);
+  } else if (older(STATE.walletUpdatedAt, SPEND_STALE_HOURS)) {
+    addIssue('spending', 'Spending', 'warn', age(STATE.walletUpdatedAt), `The spending loaded, but the Money Manager backup is old. ${backup}`, folder);
+  } else {
+    add('spending', 'Spending', 'ok', age(STATE.walletUpdatedAt), 'Money Manager movements, the same ones as in your Google Sheet. The age is that of the backup on Drive.');
+  }
+
+  const missing = NEEDED_BUDGETS.filter(name => !budgetStatus(STATE.transactions, name.toLowerCase()));
+  if (!STATE.budgets.length) {
+    addIssue('budgets', 'Budgets', 'err', 'none loaded', `No budgets came from Money Manager. ${backup}`);
+  } else if (missing.length) {
+    addIssue('budgets', 'Budgets', 'warn', `${missing.length} missing`, `Not found in Money Manager, or without an amount or categories: ${missing.join(', ')}. Some figures need them. Correct them there, back up to Google Drive, then press Refresh.`);
+  } else {
+    add('budgets', 'Budgets', 'ok', 'loaded', `${plural(STATE.budgets.length, 'budget')} from Money Manager, including the ones the key figures use.`);
+  }
+
+  const lastDay = finaryNwHistory().pop()?.date;
+  if (!lastDay) {
+    addIssue('history', 'History', 'err', 'failed to load', 'The data came without the recorded net worth history, so the chart shows estimates. If a Refresh does not bring it back, ask Claude in your Wealth project to restore it.', askSync);
+  } else {
+    const day = lastDay.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    const late = dayDiff(lastDay, new Date().setHours(0, 0, 0, 0)) > HISTORY_STALE_DAYS;
+    if (late) addIssue('history', 'History', 'warn', `stops ${day}`, 'The chart has no recorded balance after that day. The same daily task as Finary adds one each morning.', askSync);
+    else add('history', 'History', 'ok', 'up to date', `Net worth history from your bank statements, then Finary. Last recorded day: ${day}.`);
+  }
+
+  // Optional, so it only gets a label once a key is saved and has been used.
+  const gemini = localStorage.getItem(LS_GEMINI) ? readGeminiLast() : null;
+  if (gemini) {
+    if (gemini.ok) add('gemini', 'Gemini', 'ok', ageLabel(gemini.at), 'Wrote your last check-in.');
+    else add('gemini', 'Gemini', 'err', 'failed', `The last check-in failed (${gemini.message}). Check the key in Settings, then press Write check-in again.`, { action: settings });
+  }
+  return out;
 }
 
-function setStatus(msg, tone) {
+function readGeminiLast() {
+  try { return JSON.parse(localStorage.getItem(LS_GEMINI_LAST) || 'null'); }
+  catch { return null; }
+}
+
+const TONES = {
+  ok: { word: 'working', path: 'M5 12.5l4.5 4.5L19 7.5' },
+  warn: { word: 'needs attention', path: 'M12 5v9M12 18.5v.5' },
+  err: { word: 'failed', path: 'M6 6l12 12M18 6L6 18' },
+};
+
+/** One label per source, then Fix while something is not green, then the explanation of what is open. */
+function renderStatus() {
   const bar = document.getElementById('status-bar');
   if (!bar) return;
-  bar.innerHTML = msg ? `<span class="pill pill-${tone}">${esc(msg)}</span>` : '';
+  const sources = dataSources();
+  const issues = sources.filter(s => s.tone !== 'ok');
+  if (statusOpen === 'issues' && !issues.length) statusOpen = null;
+  const focused = bar.contains(document.activeElement) ? document.activeElement.dataset.source : null;
+  bar.innerHTML = sources.map(s =>
+    `<button type="button" class="pill" data-source="${s.id}" data-tone="${s.tone}" aria-expanded="${statusOpen === s.id}"` +
+    ` aria-label="${esc(`${s.name}, ${TONES[s.tone].word}, ${s.state}`)}" onclick="toggleSource('${s.id}')">` +
+    `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${TONES[s.tone].path}"/></svg>` +
+    `${s.name} <span class="pill-state">${esc(s.state)}</span></button>`).join('') +
+    (issues.length ? `<button type="button" class="btn btn-primary" data-source="fix" onclick="fixSources()"${live.state === 'loading' ? ' disabled' : ''}>` +
+      `${live.state === 'loading' ? 'Reloading…' : 'Fix'}</button>` : '');
+  if (focused) bar.querySelector(`[data-source="${focused}"]`)?.focus();
+
+  // While reloading, the steps are not known yet. Sources that wait for Google Drive have none of their own.
+  const shown = statusOpen === 'issues' ? (live.state === 'loading' ? [] : issues.filter(s => !s.waiting)) : sources.filter(s => s.id === statusOpen);
+  const lead = statusOpen !== 'issues' ? ''
+    : live.state === 'loading' ? 'Reloading everything from Google Drive first. This can take up to 90 seconds.'
+      : live.state === 'ok' ? 'The data is loaded. What is left needs a step from you:'
+        : 'What needs a step from you:';
+  document.getElementById('status-detail').innerHTML =
+    (lead ? `<p class="status-lead">${lead}</p>` : '') +
+    shown.map(s => `<div class="status-item" data-tone="${s.tone}"><div><strong>${s.name} <span>${esc(s.state)}</span></strong>` +
+      `<p>${esc(s.text)}</p></div>${sourceAction(s.action)}</div>`).join('');
+}
+
+function sourceAction(a) {
+  if (!a) return '';
+  return a.href ? `<a class="btn" href="${a.href}" target="_blank" rel="noopener noreferrer">${a.label}</a>`
+    : `<button type="button" class="btn" onclick="${a.call}()">${a.label}</button>`;
+}
+
+function toggleSource(id) {
+  statusOpen = statusOpen === id ? null : id;
+  renderStatus();
+}
+
+/** Reload what a reload can fix, then list the steps the page cannot do itself. */
+async function fixSources() {
+  statusOpen = 'issues';
+  const justReloaded = live.state === 'ok' && Date.now() - live.at < RELOAD_FRESH_MS;
+  if (!justReloaded && dataSources().some(s => s.reload)) await refreshAll();
+  else renderStatus();
 }
 
 function renderAll() {
@@ -1720,6 +1892,8 @@ function hideSettings() {
   if (el) el.style.display = 'none';
 }
 function saveSettings() {
+  // A result from another key says nothing about the new one.
+  if (document.getElementById('modal-gemini').value.trim() !== (localStorage.getItem(LS_GEMINI) || '')) localStorage.removeItem(LS_GEMINI_LAST);
   [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL], ['modal-pea-sent', LS_PEA_SENT]].forEach(([id, key]) => {
     const value = document.getElementById(id).value.trim();
     if (value) localStorage.setItem(key, value);
@@ -1739,7 +1913,7 @@ function jsonpRequest(url, timeoutMs = 120000) {
     const cb = '_wdCb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
     const script = document.createElement('script');
     let settled = false;
-    const timer = setTimeout(() => finish(new Error('Apps Script timeout — export can take up to ~90s')), timeoutMs);
+    const timer = setTimeout(() => finish(new Error('no reply after 2 minutes')), timeoutMs);
     function cleanup() {
       clearTimeout(timer);
       try { delete window[cb]; } catch (_) { window[cb] = undefined; }
@@ -1753,7 +1927,7 @@ function jsonpRequest(url, timeoutMs = 120000) {
       else resolve(data);
     }
     window[cb] = (data) => finish(null, data);
-    script.onerror = () => finish(new Error('Apps Script script load failed'));
+    script.onerror = () => finish(new Error('the address could not be loaded'));
     const sep = url.includes('?') ? '&' : '?';
     script.src = url + sep + 'callback=' + encodeURIComponent(cb) + '&t=' + Date.now();
     document.head.appendChild(script);
@@ -1766,14 +1940,15 @@ async function fetchLiveSnapshotFromAppsScript() {
   // Cache-bust + force a full rebuild (spend + staging + finary merge) every click.
   const url = base + (base.includes('?') ? '&' : '?') + 'full=1&fresh=1&_=' + Date.now();
   const data = await jsonpRequest(url, 120000);
-  if (!data || data.ok === false) throw new Error((data && data.error) || 'Apps Script error');
-  if (!Array.isArray(data.transactions)) throw new Error('Apps Script response missing transactions');
+  if (!data || data.ok === false) throw Object.assign(new Error((data && data.error) || 'unknown error'), { fromScript: true });
+  if (!Array.isArray(data.transactions)) throw Object.assign(new Error('no transactions in the response'), { fromScript: true });
   return data;
 }
 
 async function refreshAll() {
+  if (live.state === 'loading') return;
   if (!getExportWebAppUrl()) {
-    setStatus('Add your Apps Script URL to use Refresh', 'err');
+    renderStatus();
     showSettings();
     return;
   }
@@ -1781,18 +1956,22 @@ async function refreshAll() {
   const icon = document.getElementById('refresh-icon');
   btn.classList.add('refreshing');
   icon.className = 'spin';
-  setStatus('Refreshing. This can take up to 90 seconds.', 'load');
+  const run = live = { state: 'loading' };
+  renderStatus();
   try {
     const data = await fetchLiveSnapshotFromAppsScript();
     // Locked while waiting: do not load anything back.
-    if (!vaultUnlocked) return;
+    if (live !== run) return;
     applySnapshotData(data);
     persistBalancesState();
+    live = { state: 'ok', at: Date.now() };
     renderAll();
     hydrateCheckin();
   } catch (e) {
     console.warn('Refresh failed:', e);
-    setStatus('Refresh failed: ' + (e.message || e), 'err');
+    if (!vaultUnlocked || (live !== run && live.state !== 'ok')) return;
+    live = { state: 'failed', message: String(e.message || e).slice(0, 160), fromScript: !!e.fromScript };
+    renderStatus();
   } finally {
     btn.classList.remove('refreshing');
     icon.className = '';
@@ -2264,6 +2443,11 @@ async function callGeminiCheckin(apiKey, prompt, model) {
   throw Object.assign(new Error(reason || 'HTTP ' + res.status), { status: res.status });
 }
 
+function setGeminiLast(result) {
+  localStorage.setItem(LS_GEMINI_LAST, JSON.stringify({ ...result, at: Date.now() }));
+  renderStatus();
+}
+
 let checkinRequest = 0;
 
 async function refreshCheckin() {
@@ -2286,6 +2470,7 @@ async function refreshCheckin() {
       const text = await callGeminiCheckin(apiKey, prompt, model);
       if (!current()) return;
       localStorage.setItem(LS_AI_CACHE, JSON.stringify({ text, at: Date.now(), fp }));
+      setGeminiLast({ ok: true });
       hydrateCheckin();
       error = null;
       break;
@@ -2296,6 +2481,7 @@ async function refreshCheckin() {
       if (isGeminiFatalError(e)) break;
     }
   }
+  if (error) setGeminiLast({ ok: false, message: String(error.message).slice(0, 120) });
   if (error) fallback('Gemini did not answer (' + String(error.message).slice(0, 120) + '). Basic summary instead.');
   btn.disabled = false;
 }
@@ -2305,6 +2491,8 @@ async function refreshCheckin() {
 (async () => {
   guardUnlockOverlay();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSettings(); });
+  // The ages move on while the page is in the background.
+  document.addEventListener('visibilitychange', () => { if (vaultUnlocked && !document.hidden) renderStatus(); });
   // Canvas text does not update by itself when the web font arrives.
   document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') drawWealthChart(); });
   const pass = localStorage.getItem(LS_VAULT_PASS);

@@ -14,6 +14,8 @@ The **Refresh** button rebuilds **spend + staging + Finary** from Drive via Apps
 
 The `/exec` URL works like a password: anyone who has it gets the full unencrypted snapshot, without the vault passphrase. Keep it only in the dashboard's Settings, and never commit it. To replace it, create a **new deployment**, archive the old one, and paste the new URL in Settings.
 
+The dashboard also refreshes by itself each time it is opened or unlocked, once the URL is set.
+
 ## What Refresh does (one click)
 
 1. Calls the web app with `full=1&fresh=1` (JSONP, cache-busted).
@@ -23,17 +25,31 @@ The `/exec` URL works like a password: anyone who has it gets the full unencrypt
 5. Keeps `wallet-snapshot.json` private on Drive, and removes link sharing left by older versions of the script.
 6. Returns the full snapshot → dashboard replaces live state (no stale localStorage leftover).
 
-The top bar shows how old the balances and the spending are.
+The labels at the top show the state of each source (see below).
 
 ## Finary freshness
 
 The browser **cannot** log into Finary (no MCP / OAuth from GitHub Pages). **Refresh** only merges Drive’s `finary-balances.json`.
 
 Workflow:
-1. Ask Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
+1. A daily Claude task (08:13 Paris) copies Finary to Drive. To do it sooner, ask Claude or Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
 2. Click **Refresh** on the dashboard so Apps Script merges the new file.
 
-The dashboard warns when Finary balances are over 36 hours old or spending is over 3 days old.
+## Source labels and Fix
+
+Green = working, yellow = loaded but old or incomplete, red = did not load. Click a label to see what it means.
+
+| Label | Yellow when | Red when |
+|-------|-------------|----------|
+| Google Drive | the Refresh is still running | no URL in Settings, or the last Refresh failed |
+| Finary | balances over 36 hours old | no balances in the data |
+| Banks to Finary | a bank last reached over 3 days ago | |
+| Spending | Money Manager backup over 3 days old | no movements, or the backup is unreadable |
+| Budgets | one the key figures need is missing | no budgets |
+| History | last recorded day over 3 days ago | no recorded history |
+| Gemini (only once a key was used) | | the last check-in failed |
+
+**Fix** runs a Refresh, then lists what is left with the step and a link. It cannot sync Finary.
 
 ## Cursor sync path (vault / full rebuild)
 
