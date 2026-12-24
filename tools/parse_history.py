@@ -184,29 +184,118 @@ def security_key(name: str) -> str:
     return compact
 
 
+def parse_pea_quotes(path: Path) -> list[dict]:
+    """Fund prices on the securities account statements: [{date, security, shares, price}]."""
+    quotes = []
+    for page in PdfReader(str(path)).pages:
+        text = re.sub(r"[ \xa0]+", " ", page.extract_text(extraction_mode="layout") or "")
+        day = re.search(r"Valorisé au (\d{2}/\d{2}/\d{4})", text)
+        if not day:
+            continue
+        for shares, isin, value in re.findall(
+            r"(\d[\d ]*) [^\n(]+\(([A-Z]{2}[A-Z0-9]{10})\) \* [\d,]+ (\d{1,3}(?: \d{3})*,\d{2})", text
+        ):
+            count = int(shares.replace(" ", ""))
+            quotes.append(
+                {
+                    "date": datetime.strptime(day.group(1), "%d/%m/%Y").date().isoformat(),
+                    "security": ISIN_MAP.get(isin, isin),
+                    "shares": count,
+                    "price": round(parse_amt(value) / count, 4),
+                }
+            )
+    return quotes
+
+
+def check_share_counts(pea_ops: list[dict], quotes: list[dict]) -> None:
+    """Stop when a securities statement holds other share counts than the cash statements imply."""
+    for q in quotes:
+        held = sum(
+            op["shares"] for op in pea_ops
+            if op.get("shares") and op["security"] == q["security"] and op["date"] <= q["date"]
+        )
+        if held != q["shares"]:
+            raise ValueError(f"PEA {q['security']} on {q['date']}: {held} shares from trades, {q['shares']} on statement")
+
+
+def pea_prices(pea_ops: list[dict], trades: list[dict], quotes: list[dict]) -> dict:
+    """Known prices per fund: {security: [(day, price)]}.
+
+    The trade notes give the market price. Cash divided by shares includes the broker's fee, so
+    it only links a trade to its note, or stands in when a fund has no note at all.
+    """
+    noted: dict = defaultdict(dict)
+    paid: dict = defaultdict(dict)
+    pairs = []
+    for i, op in enumerate(pea_ops):
+        if not op.get("shares"):
+            continue
+        day = date.fromisoformat(op["date"])
+        cost = abs(op["cash"] / op["shares"])
+        paid[op["security"]][day] = cost
+        for j, trade in enumerate(trades):
+            if trade["price"] and trade["date"] == day.strftime("%d/%m/%Y"):
+                gap = abs(trade["price"] / cost - 1)
+                if gap < 0.01:
+                    pairs.append((gap, i, j))
+    # Closest pairs first, each trade note used once: two funds bought the same day can cost about the same.
+    used_ops, used_trades = set(), set()
+    for _gap, i, j in sorted(pairs):
+        if i not in used_ops and j not in used_trades:
+            used_ops.add(i)
+            used_trades.add(j)
+            noted[pea_ops[i]["security"]][date.fromisoformat(pea_ops[i]["date"])] = trades[j]["price"]
+    for q in quotes:
+        noted[q["security"]][date.fromisoformat(q["date"])] = q["price"]
+    return {s: sorted((noted.get(s) or p).items()) for s, p in paid.items()}
+
+
 def parse_pee_tranches(paths: list[Path]) -> dict:
-    """PEE value by unlock year and statement date: {"2030": {"2025-12-31": 1925.14}}."""
+    """PEE value by unlock year and date: {"2030": {"2025-06-01": 1000.0, "2025-12-31": 1010.0}}.
+
+    The first date is the payment, 1 June five years before the unlock, at the amount paid in:
+    the statement's value minus its gain, minus what earlier payments had put in.
+    """
     rows = set()
+    gains: dict = {}
     for path in paths:
         if not path.exists():
             continue
         company = asof = None
         for page in PdfReader(str(path)).pages:
             text = re.sub(r"[ \xa0]+", " ", page.extract_text(extraction_mode="layout") or "")
-            m = re.search(r"Entreprise ?: ?([^\n]+)", text)
+            m = re.search(r"Entreprise ?:\s*([^\n]+)", text)
             if m:
-                company = re.sub(r"[^a-z]", "", m.group(1).lower())[:6]
+                company = re.sub(r"[^a-z]", "", m.group(1).lower())[:4]
             m = re.search(r"épargne (?:retraite )?au (\d{2}/\d{2}/\d{4})", text)
             if m:
                 asof = datetime.strptime(m.group(1), "%d/%m/%Y").date().isoformat()
             if not asof:
                 continue
+            m = re.search(r"dont \+/- value de ([+-]) ?([\d ]+,\d{2})", text) or re.search(
+                r"(?m)^ ?([+-]) ?(\d[\d ]*,\d{2}) €", text
+            )
+            if m and (asof, company) not in gains:
+                gains[(asof, company)] = parse_amt(m.group(2)) * (-1 if m.group(1) == "-" else 1)
             for year, parts, value in re.findall(r"01/06/(\d{4}) (\d+,\d+) (\d[\d ]*,\d{2})", text):
                 rows.add((asof, company, year, parts, value))
     tranches: dict = {}
     for asof, _company, year, _parts, value in rows:
         by_date = tranches.setdefault(year, {})
         by_date[asof] = round(by_date.get(asof, 0) + parse_amt(value), 2)
+    invested: dict = {}
+    for asof, company in sorted(gains):
+        values: dict = defaultdict(float)
+        for row_asof, row_company, year, _parts, value in rows:
+            if (row_asof, row_company) == (asof, company):
+                values[year] += parse_amt(value)
+        paid = invested.setdefault(company, {})
+        new = [y for y in values if y not in paid]
+        if len(new) == 1:
+            paid[new[0]] = sum(values.values()) - gains[(asof, company)] - sum(paid.values())
+            by_date = tranches[new[0]]
+            start = f"{int(new[0]) - 5}-06-01"
+            by_date[start] = round(by_date.get(start, 0) + paid[new[0]], 2)
     return {y: dict(sorted(v.items())) for y, v in sorted(tranches.items())}
 
 
@@ -222,24 +311,17 @@ def interpolate(points: list[tuple[date, float]], day: date) -> float:
     return v0 + (v1 - v0) * (day - d0).days / (d1 - d0).days
 
 
-def build_net_worth(livret: dict, pea_ops: list[dict], pee_tranches: dict) -> list[dict]:
+def build_net_worth(livret: dict, pea_ops: list[dict], prices: dict, pee_tranches: dict) -> list[dict]:
     """Net worth from the statements: [{date, nw, src: "statement"}], up to the last Livret A statement.
 
-    Livret A, PEA cash and share counts are exact. Shares are valued at the owner's own trade
-    prices, on a straight line between trades. The PEE is on a straight line between its
-    statements, and each payment is dated 1 June, five years before it unlocks.
+    Livret A, PEA cash and share counts are exact. Shares are valued at the prices on the
+    trade notes and securities statements, on a straight line between them. The PEE is on a
+    straight line between the amount paid in and its statements. The LDDS is not tracked.
     """
     daily = [(date.fromisoformat(d["date"]), d["balance"]) for d in livret.get("daily") or []]
     if not daily:
         return []
     first, last = daily[0][0], daily[-1][0]
-
-    prices: dict = {}
-    for op in pea_ops:
-        if op.get("shares"):
-            day = date.fromisoformat(op["date"])
-            prices.setdefault(op["security"], {})[day] = abs(op["cash"] / op["shares"])
-    prices = {s: sorted(p.items()) for s, p in prices.items()}
 
     def pea_at(day: date) -> float:
         done = [op for op in pea_ops if date.fromisoformat(op["date"]) <= day]
@@ -373,6 +455,8 @@ def main() -> None:
               "n contrib", len(c["contributions"]))
 
     avis = PRIV / "avis_d_operes.pdf"
+    pea_mix = PRIV / "pea.pdf"
+    quotes = parse_pea_quotes(pea_mix) if pea_mix.exists() else []
     if avis.exists():
         history["pea"]["trades"] = parse_avis_operes(avis)
         print("PEA trades", len(history["pea"]["trades"]["trades"]))
@@ -382,9 +466,10 @@ def main() -> None:
     print("PEE total", history["pee"]["totalGross"], "employers",
           [e["name"] for e in history["pee"]["employers"]])
 
-    history["netWorth"] = build_net_worth(
-        history["livretA"] or {}, history["pea"].get("operations") or [], parse_pee_tranches(pee_paths)
-    )
+    ops = history["pea"].get("operations") or []
+    check_share_counts(ops, quotes)
+    prices = pea_prices(ops, (history["pea"]["trades"] or {}).get("trades") or [], quotes)
+    history["netWorth"] = build_net_worth(history["livretA"] or {}, ops, prices, parse_pee_tranches(pee_paths))
     if history["netWorth"]:
         print("Net worth from statements:", history["netWorth"][0]["date"], "→", history["netWorth"][-1]["date"],
               len(history["netWorth"]), "points")
