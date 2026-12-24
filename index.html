@@ -175,6 +175,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .seg button.on{background:var(--raised);color:var(--text)}
 .chart-wrap{position:relative;height:340px;width:100%;margin-bottom:10px}
 .note{font-size:13px;color:var(--muted)}
+.page-version{padding:24px 0}
 .muted{color:var(--muted)}
 .seg[hidden],.proj-controls[hidden]{display:none}
 .proj-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 36px;margin:0 0 20px}
@@ -374,6 +375,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
       </div>
     </div>
   </section>
+  <p class="note page-version" id="page-version"></p>
 </div>
 
 <div id="modal-overlay" class="modal-overlay">
@@ -419,6 +421,7 @@ const LS_VAULT_PASS = 'dashboard_vault_pass';
 const LS_PEA_SENT = 'dashboard_pea_sent';
 const LS_NW_LOG = 'dashboard_nw_log';
 const LS_GEMINI_LAST = 'dashboard_gemini_last';
+const SS_RELOADED_FOR = 'dashboard_reloaded_for';
 const ENC_SNAPSHOT_URL = './data/wallet-snapshot.enc';
 
 const DAY_MS = 86400000;
@@ -634,6 +637,7 @@ async function openVault(passphrase) {
   dropReconstructedLogEntries();
   vaultUnlocked = true;
   mountDashboard();
+  renderPageVersion(false);
   setLockedUI(false);
   renderAll();
   hydrateCheckin();
@@ -1134,10 +1138,10 @@ function nthLastBusinessDay(y, monthIndex0, n) {
 }
 
 /** The day a month's cycle starts: a date you entered, else 26 December, else the payslip or the business-day rule. */
-function paydayInMonth(y, monthIndex0) {
+function paydayInMonth(y, monthIndex0, extra = loadExtraPaydays()) {
   const d = new Date(y, monthIndex0, 1);
   const prefix = toISODateLocal(d).slice(0, 8);
-  const known = loadExtraPaydays().filter(s => s.startsWith(prefix)).pop()
+  const known = extra.filter(s => s.startsWith(prefix)).pop()
     || (d.getMonth() === 11 ? prefix + DECEMBER_CYCLE_DAY : null)
     || PAYDAY_SEED_ISO.find(s => s.startsWith(prefix));
   if (known) return { date: parseISODateLocal(known), known: true };
@@ -1327,12 +1331,15 @@ function peaMoneyNote(pea) {
  * What the PEA money started from this cycle: everything logged into the buffer since the cycle began,
  * so an edited entry and a separate top-up both count. Money logged out is ignored, because it is either
  * last cycle's transfer to the PEA or spending that already counts as such.
+ * Cycle dates entered by hand can start a few days after the real payday, when the buffer was already logged.
  */
 function peaBuffer() {
   const usual = stagingTarget();
   if (!STATE.bufferEntries) return { amount: usual, source: 'unread' };
   const { start, end } = resolveSpendCycle();
-  const logged = STATE.bufferEntries.filter(e => e.date >= start && e.date < end);
+  const paydays = [-1, 0].map(m => paydayInMonth(start.getFullYear(), start.getMonth() + m, []).date);
+  const from = paydays.find(d => d < start && dayDiff(d, start) <= 7) || start;
+  const logged = STATE.bufferEntries.filter(e => e.date >= from && e.date < end);
   if (!logged.length) return { amount: usual, source: 'usual' };
   return { amount: logged.reduce((sum, e) => sum + e.amount, 0), source: 'logged' };
 }
@@ -2513,13 +2520,51 @@ async function refreshCheckin() {
   btn.disabled = false;
 }
 
+/* ── Page version ── */
+
+/** When the page on screen was published. Browsers take it from the Last-Modified header. */
+function renderPageVersion(outdated) {
+  const at = new Date(document.lastModified);
+  const el = document.getElementById('page-version');
+  if (!el) return;
+  el.innerHTML = `Page version: ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ` +
+    at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) +
+    (outdated ? '. A newer one is out. <button type="button" class="btn" onclick="location.reload()">Reload</button>' : '');
+}
+
+/** Load a newer published page by itself, unless that would lose something you typed or lock the dashboard. */
+async function checkPageVersion() {
+  renderPageVersion(false);
+  try {
+    // `reload` also replaces the browser's saved copy, so the reload below cannot bring the old page back.
+    const res = await fetch(location.href.split('#')[0], { cache: 'reload' });
+    const latest = res.ok ? Date.parse(res.headers.get('last-modified')) : NaN;
+    if (!(latest - Date.parse(document.lastModified) > 1000)) return;
+    const settingsOpen = document.getElementById('modal-overlay')?.style.display === 'flex';
+    const typing = !vaultUnlocked && document.getElementById('unlock-pass')?.value;
+    const wouldLock = vaultUnlocked && !localStorage.getItem(LS_VAULT_PASS);
+    // Once per version, so a server that still answers with the old page cannot cause a loop.
+    if (settingsOpen || typing || wouldLock || sessionStorage.getItem(SS_RELOADED_FOR) === String(latest)) {
+      renderPageVersion(true);
+      return;
+    }
+    sessionStorage.setItem(SS_RELOADED_FOR, String(latest));
+    location.reload();
+  } catch (e) { console.warn('Version check failed:', e); }
+}
+
 /* ── Start ── */
 
 (async () => {
   guardUnlockOverlay();
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideSettings(); });
   // The ages move on while the page is in the background.
-  document.addEventListener('visibilitychange', () => { if (vaultUnlocked && !document.hidden) renderStatus(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (vaultUnlocked) renderStatus();
+    checkPageVersion();
+  });
+  checkPageVersion();
   // Canvas text does not update by itself when the web font arrives.
   document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') drawWealthChart(); });
   const pass = localStorage.getItem(LS_VAULT_PASS);

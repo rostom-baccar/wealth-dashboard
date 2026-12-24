@@ -109,6 +109,9 @@ test('the PEA amount starts from the buffer logged this cycle', () => {
   const q = load('2026-12-27T10:00:00');
   q.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: { history: [row('2026-11-26', 640), row('2026-12-26', 610)] } });
   assert.equal(q.expectedForPea([]).sent, 610);
+  const late = load('2026-12-24T10:00:00', { dashboard_spend_cycle: '{"start":"2026-11-27","end":"2026-12-26"}', dashboard_paydays_extra: '["2026-11-27","2026-12-26"]' });
+  late.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: { history: [row('2026-10-28', 700), row('2026-11-26', 640)] } });
+  assert.equal(late.expectedForPea([]).sent, 640, 'cycle dates entered a little after payday');
 });
 test('payday itself starts the new cycle', () => {
   const p = load(0);
