@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parse Livret A / PEA / PEE PDFs into structured history JSON (gitignored inputs)."""
+"""Parse Livret A / PEA / PEE PDFs, and LCL's Livret A web page if saved, into structured history JSON (gitignored inputs)."""
 from __future__ import annotations
 
 import json
@@ -7,6 +7,7 @@ import re
 import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 try:
@@ -184,6 +185,68 @@ def security_key(name: str) -> str:
     return compact
 
 
+class PageText(HTMLParser):
+    """Visible text of a saved web page. Its scripts are skipped, never run."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: list[str] = []
+        self.hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.hidden += tag in ("script", "style", "noscript", "svg")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "noscript", "svg") and self.hidden:
+            self.hidden -= 1
+
+    def handle_data(self, data):
+        line = " ".join(data.split())
+        if line and not self.hidden:
+            self.lines.append(line)
+
+
+MONTHS = ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"]
+
+
+def parse_livret_page(path: Path) -> dict:
+    """Operations on LCL's Livret A web page: {"balance", "operations": [{date, amount}]}, newest first."""
+    page = PageText()
+    page.feed(path.read_text(encoding="utf-8"))
+    text = "\n".join(page.lines)
+    if "Opérations d'un compte épargne" not in text:
+        raise ValueError(f"{path.name}: not an LCL savings account page")
+    top = re.search(r"^Livret A\n(-?[\d ]+,\d{2}) €\nN° [^\n]+\n\(compte sélectionné\)", text, re.M)
+    seen = re.search(r"Dernière connexion\nle \d{2}/(\d{2})/(\d{4})", text)
+    if not top or not seen:
+        raise ValueError(f"{path.name}: the Livret A is not the account shown")
+    month_before, year = int(seen.group(1)), int(seen.group(2))
+    operations = []
+    for day, name, amount in re.findall(
+        r"^(\d{1,2})\n(" + "|".join(MONTHS) + r")\.?\n[^\n]+\n(-?[\d ]+,\d{2}) €$", text, re.M
+    ):
+        month = MONTHS.index(name) + 1
+        # The list runs backwards, so a later month means the year before.
+        year -= month > month_before
+        month_before = month
+        operations.append({"date": date(year, month, int(day)).isoformat(), "amount": parse_amt(amount)})
+    return {"balance": parse_amt(top.group(1)), "operations": operations}
+
+
+def extend_livret(livret: dict, page: dict) -> None:
+    """Add the days after the last statement, once the web page and the statement agree to the cent."""
+    last = livret["daily"][-1]
+    newer = [op for op in page["operations"] if op["date"] > last["date"]]
+    balance = last["balance"]
+    days: dict = {}
+    for op in reversed(newer):
+        balance = round(balance + op["amount"], 2)
+        days[op["date"]] = balance
+    if balance != page["balance"]:
+        raise ValueError(f"Livret A: operations lead to {balance}, the page shows {page['balance']}")
+    livret["daily"] += [{"date": d, "balance": b} for d, b in days.items()]
+
+
 def parse_pea_quotes(path: Path) -> list[dict]:
     """Fund prices on the securities account statements: [{date, security, shares, price}]."""
     quotes = []
@@ -312,7 +375,7 @@ def interpolate(points: list[tuple[date, float]], day: date) -> float:
 
 
 def build_net_worth(livret: dict, pea_ops: list[dict], prices: dict, pee_tranches: dict) -> list[dict]:
-    """Net worth from the statements: [{date, nw, src: "statement"}], up to the last Livret A statement.
+    """Net worth from the statements: [{date, nw, src: "statement"}], up to the last known Livret A balance.
 
     Livret A, PEA cash and share counts are exact. Shares are valued at the prices on the
     trade notes and securities statements, on a straight line between them. The PEE is on a
@@ -445,6 +508,10 @@ def main() -> None:
         history["livretA"] = parse_livret_a(liv)
         print("Livret A:", history["livretA"]["firstPeriod"], "→", history["livretA"]["lastPeriod"],
               "latestPdfBal", history["livretA"]["latestBalanceFromPdf"])
+        page = PRIV / "livret_A_operations.html"
+        if page.exists():
+            extend_livret(history["livretA"], parse_livret_page(page))
+            print("Livret A web page: up to", history["livretA"]["daily"][-1]["date"])
 
     pea_cash = PRIV / "pea_releves_espece.pdf"
     if pea_cash.exists():
