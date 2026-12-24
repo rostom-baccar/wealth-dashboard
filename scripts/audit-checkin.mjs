@@ -53,18 +53,52 @@ const days = (p, c) => [p.toISODateLocal(c.start), p.toISODateLocal(c.end)].join
 
 test('pay cycle rolls over after the last known payslip', () => {
   const p = load('2026-12-24T10:00:00');
-  assert.equal(days(p, p.resolveSpendCycle()), '2026-12-22 2027-01-26');
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2027-01-10'))), '2026-12-26 2027-01-26');
+});
+test('the December cycle starts on the 26th every year, unless you enter a date', () => {
+  const p = load('2026-12-24T10:00:00');
+  assert.equal(days(p, p.resolveSpendCycle()), '2026-11-25 2026-12-26');
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2026-12-26T00:30:00'))), '2026-12-26 2027-01-26');
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2025-12-25'))), '2025-11-26 2025-12-26');
+  assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date('2027-12-28')).start), '2027-12-26');
+  const q = load('2026-12-24T10:00:00', { dashboard_paydays_extra: '["2026-12-23"]' });
+  assert.equal(days(q, q.resolveSpendCycle()), '2026-12-23 2027-01-26');
+});
+test('an early December salary counts in the cycle that starts on the 26th', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({ transactions: [tx('12/22/2026, 09:00', 3000, 'Salary'), tx('12/22/2026, 10:00', 50, 'Reimbursement'), tx('12/01/2026, 09:00', 2900, 'Salary')], balances });
+  assert.equal(p.cycleTotals(p.STATE.transactions).inc, 2950);
+  assert.equal(p.cycleIncomeDetail(p.STATE.transactions, new Date('2026-12-28')).inc, 3000);
+});
+test('left to spend and the PEA amount follow their own budgets', () => {
+  const p = load('2026-12-10T10:00:00');
+  const own = [
+    { name: 'Overall Budget', amount: 1000, categories: ['Rent', 'Food', 'Subscriptions'] },
+    { name: 'Boursobank Budget', amount: 300, categories: ['Food'] },
+  ];
+  const txs = food => [tx('12/02/2026, 09:00', -500, 'Rent'), tx('12/03/2026, 09:00', -food, 'Food'), tx('12/04/2026, 09:00', -400, 'Out of budget')];
+  p.applySnapshotData({ transactions: txs(200), balances, budgets: own });
+  assert.equal(p.leftToSpend(p.STATE.transactions).left, 300);
+  assert.equal(p.leftToSpend(p.STATE.transactions).outside, 400);
+  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 900);
+  p.applySnapshotData({ transactions: txs(350), balances, budgets: own });
+  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 850);
+  p.store.set('dashboard_pea_sent', '500');
+  assert.equal(p.expectedForPea(p.STATE.transactions).amount, 450);
+  p.STATE.budgets = [];
+  assert.equal(p.leftToSpend([]), null);
+  assert.equal(p.expectedForPea([]), null);
 });
 test('payday itself starts the new cycle', () => {
   const p = load(0);
   assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-24T23:00:00'))), '2026-10-27 2026-11-25');
-  assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-25T01:00:00'))), '2026-11-25 2026-12-22');
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-25T01:00:00'))), '2026-11-25 2026-12-26');
 });
 test('manual dates do not leak into the previous cycle', () => {
   const p = load('2026-12-24T10:00:00', { dashboard_spend_cycle: '{"start":"2026-12-23","end":"2027-01-27"}' });
   const cycle = p.resolveSpendCycle();
   assert.equal(days(p, cycle), '2026-12-23 2027-01-27');
-  assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date(+cycle.start - 1)).end), '2027-01-26');
+  assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date(+cycle.start - 1)).end), '2026-12-26');
   assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date('2026-12-21')).start), '2026-11-25');
 });
 test('clock change does not lose a day', () => {
@@ -73,7 +107,7 @@ test('clock change does not lose a day', () => {
   assert.equal(p.dayDiff(p.parseISODateLocal('2027-03-25'), p.parseISODateLocal('2027-04-05')), 11);
 });
 test('expected salary counts until the real one is booked, and only in the running cycle', () => {
-  const p = load('2026-12-24T10:00:00');
+  const p = load('2026-12-28T10:00:00');
   const past = [tx('12/01/2026, 09:00', 3000, 'Salary'), tx('11/01/2026, 09:00', 3000, 'Salary')];
   p.applySnapshotData({ transactions: past, balances });
   assert.equal(p.cycleTotals(p.STATE.transactions).inc, 3000);
@@ -86,16 +120,16 @@ test('expected salary counts until the real one is booked, and only in the runni
   assert.equal(q.cycleTotals(q.STATE.transactions).expected, false);
 });
 test('Food & Groceries per day', () => {
-  const p = load('2026-12-24T10:00:00');
+  const p = load('2026-12-28T10:00:00');
   p.applySnapshotData({
-    transactions: [tx('12/24/2026, 09:00', -10, 'Food'), tx('12/22/2026, 09:00', -33, 'Groceries'), tx('12/21/2026, 09:00', -99, 'Food')],
+    transactions: [tx('12/28/2026, 09:00', -10, 'Food'), tx('12/26/2026, 09:00', -40, 'Groceries'), tx('12/21/2026, 09:00', -99, 'Food')],
     balances, budgets,
   });
   const f = p.computeFoodGroceries(p.STATE.transactions);
-  assert.equal(f.spent, 43);
+  assert.equal(f.spent, 50);
   assert.equal(f.spentToday, 10);
-  assert.equal(f.daysLeft, 33);
-  assert.equal(f.perDay, 9);
+  assert.equal(f.daysLeft, 29);
+  assert.equal(f.perDay, 10);
 });
 test('saved balances only win over the vault when newer', () => {
   const p = load(0);

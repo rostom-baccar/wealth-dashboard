@@ -370,6 +370,9 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <label for="modal-gemini">Gemini API key</label>
     <input id="modal-gemini" type="password" autocomplete="off" placeholder="AIza…">
     <p class="hint">Only used when you ask for a check-in. Stored in this browser only.</p>
+    <label for="modal-pea-sent">Money sent for the PEA each month (€)</label>
+    <input id="modal-pea-sent" type="number" min="0" step="10" inputmode="numeric" autocomplete="off">
+    <p class="hint">Overspending on everyday things is taken from it. Budgets are changed in Money Manager.</p>
     <div class="modal-actions">
       <button type="button" class="btn" onclick="hideSettings()">Cancel</button>
       <button type="button" class="btn btn-primary" onclick="saveSettings()">Save</button>
@@ -398,6 +401,7 @@ const LS_BALANCES = 'wallet_balances';
 const LS_GEMINI = 'gemini_api_key';
 const LS_EXPORT_URL = 'wallet_export_webapp_url';
 const LS_VAULT_PASS = 'dashboard_vault_pass';
+const LS_PEA_SENT = 'dashboard_pea_sent';
 const LS_NW_LOG = 'dashboard_nw_log';
 const ENC_SNAPSHOT_URL = './data/wallet-snapshot.enc';
 
@@ -989,20 +993,20 @@ function computeWealthPerfSplit(hero, txs) {
 /** Historical Agensi paydays (DD/MM/YYYY → ISO), newest first in the CSV. */
 const PAYDAY_SEED_ISO = [
   '2026-11-25','2026-10-27','2026-09-25','2026-08-26','2026-07-28','2026-06-25',
-  '2026-05-26','2026-04-27','2026-03-26','2026-02-24','2026-01-27','2025-12-22',
+  '2026-05-26','2026-04-27','2026-03-26','2026-02-24','2026-01-27',
   '2025-11-26','2025-10-29','2025-09-26','2025-08-27','2025-07-29','2025-06-26',
-  '2025-05-28','2025-04-28','2025-03-27','2025-02-26','2025-01-29','2024-12-20',
+  '2025-05-28','2025-04-28','2025-03-27','2025-02-26','2025-01-29',
   '2024-11-27','2024-10-29','2024-09-26','2024-08-28','2024-07-29','2024-06-26',
   '2024-05-29','2023-09-30','2023-08-29','2023-07-27','2023-06-28','2023-05-26',
-  '2023-04-26','2023-03-29','2023-02-24','2023-01-27','2022-12-22','2022-11-28',
+  '2023-04-26','2023-03-29','2023-02-24','2023-01-27','2022-11-28',
   '2022-10-27',
 ];
 
-/** Payslips land on the Nth-last French business day: 3rd to 2025, 4th since 2026, 7th in December. */
-function paydayNthLast(y, monthIndex0) {
-  if (monthIndex0 === 11) return 7;
-  return y < 2026 ? 3 : 4;
-}
+/** December is paid early, but its cycle starts on this day, when the month's money is sent. */
+const DECEMBER_CYCLE_DAY = 26;
+
+/** Payslips land on the Nth-last French business day: 3rd to 2025, 4th since 2026. December has its own rule. */
+function paydayNthLast(y) { return y < 2026 ? 3 : 4; }
 
 function easterSunday(y) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100;
@@ -1081,15 +1085,16 @@ function nthLastBusinessDay(y, monthIndex0, n) {
   return startOfLocalDay(y, monthIndex0 + 1, 1);
 }
 
-/** The month's payday: a date you entered, else the payslip, else the business-day rule. */
+/** The day a month's cycle starts: a date you entered, else 26 December, else the payslip or the business-day rule. */
 function paydayInMonth(y, monthIndex0) {
   const d = new Date(y, monthIndex0, 1);
   const prefix = toISODateLocal(d).slice(0, 8);
   const known = loadExtraPaydays().filter(s => s.startsWith(prefix)).pop()
+    || (d.getMonth() === 11 ? prefix + DECEMBER_CYCLE_DAY : null)
     || PAYDAY_SEED_ISO.find(s => s.startsWith(prefix));
   if (known) return { date: parseISODateLocal(known), known: true };
   return {
-    date: nthLastBusinessDay(d.getFullYear(), d.getMonth(), paydayNthLast(d.getFullYear(), d.getMonth())),
+    date: nthLastBusinessDay(d.getFullYear(), d.getMonth(), paydayNthLast(d.getFullYear())),
     known: false,
   };
 }
@@ -1173,9 +1178,21 @@ function estimateExpectedSalary(txs) {
   return recent.length % 2 ? recent[mid] : (recent[mid - 1] + recent[mid]) / 2;
 }
 
+/** The day a movement counts from. A December salary booked before the cycle starts belongs to the new cycle. */
+function cycleDate(t) {
+  const { date } = t;
+  if (date.getMonth() !== 11 || date.getDate() < 15 || !isSalaryLikeTx(t)) return date;
+  const start = paydayInMonth(date.getFullYear(), 11).date;
+  return date < start ? start : date;
+}
+
 function monthBucket(txs, asOf = new Date()) {
   const { start, end } = resolveSpendCycle(asOf);
-  return (txs || []).filter(t => t.date >= start && t.date < end && !isProgressBarTx(t));
+  return (txs || []).filter(t => {
+    if (!t.date || isProgressBarTx(t)) return false;
+    const day = cycleDate(t);
+    return day >= start && day < end;
+  });
 }
 
 /** Money Manager books salary on the 1st, so until then the running cycle uses the expected salary. */
@@ -1210,16 +1227,36 @@ function computeFoodGroceries(txs) {
   return { limit, spent, spentToday, daysLeft, perDay };
 }
 
-function expectedPeaThisMonth(txs) {
-  const { cycle, inc, exp, daysLeft } = cycleTotals(txs);
-  const daysInCycle = dayDiff(cycle.start, cycle.end);
-  const elapsed = Math.max(1, daysInCycle - daysLeft + 1);
-  const projectedSpend = exp / elapsed * daysInCycle;
-  const target = stagingTarget();
-  return { expectedToPea: Math.min(target, Math.max(0, inc - projectedSpend)), projectedSpend, stagingTarget: target };
+/** A Money Manager budget by name, and what its categories cost this cycle. Null when there is no such budget. */
+function budgetStatus(txs, name) {
+  const budget = STATE.budgets.find(b => String(b.name || '').trim().toLowerCase() === name);
+  if (!budget?.categories?.length || !(+budget.amount > 0)) return null;
+  const spent = monthBucket(txs).filter(t => isExpenseTx(t) && budget.categories.includes(t.category))
+    .reduce((s, t) => s + Math.abs(t.amount), 0);
+  return { limit: +budget.amount, spent, left: +budget.amount - spent, categories: budget.categories };
 }
 
-function stagingTarget() { return (STATE.peaMonthly || 700) + 200; }
+/** The whole month: rent, subscriptions and everyday spending. One-offs outside the budget are kept apart. */
+function leftToSpend(txs) {
+  const month = budgetStatus(txs, 'overall budget');
+  if (!month) return null;
+  return { ...month, outside: cycleTotals(txs).exp - month.spent };
+}
+
+/**
+ * What should reach the PEA after the cycle: the money sent for it, less what everyday spending takes beyond its
+ * own budget. Rent, subscriptions and one-offs are paid from other accounts, so they do not touch it.
+ */
+function expectedForPea(txs) {
+  const everyday = budgetStatus(txs, 'boursobank budget');
+  if (!everyday) return null;
+  const sent = stagingTarget();
+  const taken = Math.max(0, -everyday.left);
+  return { sent, taken, amount: Math.max(0, sent - taken) };
+}
+
+/** Money sent for the PEA each month. The Settings value wins. */
+function stagingTarget() { return +localStorage.getItem(LS_PEA_SENT) || (STATE.peaMonthly || 700) + 200; }
 
 /* ── Rendering ── */
 
@@ -1273,15 +1310,26 @@ function renderKpis(txs) {
   const c = cycleTotals(txs);
   const g = peaGain();
   const gap = LIVRET_TARGET - STATE.livretA;
-  const target = stagingTarget();
-  const staging = STATE.boursoLdds;
+  const month = leftToSpend(txs);
+  const pea = expectedForPea(txs);
+  const signed = v => (v < 0 ? '−' : '') + fmt(v);
   document.getElementById('kpis').innerHTML = [
-    kpiTile({
-      label: 'Surplus this pay cycle',
-      value: fmtDelta(c.net, null),
-      tone: c.net >= 0 ? 'pos' : 'neg',
-      sub: `${plural(c.daysLeft, 'day')} to payday${c.expected ? ', counting your expected salary' : ''}`,
-    }),
+    kpiTile(month ? {
+      label: 'Left to spend',
+      value: signed(month.left),
+      tone: month.left < 0 ? 'neg' : '',
+      sub: `of ${blur(fmt(month.limit))}, ${plural(c.daysLeft, 'day')} left` +
+        (month.outside >= 1 ? `. ${blur(fmt(month.outside))} more outside your budget` : ''),
+      progress: month.spent / month.limit,
+    } : { label: 'Left to spend', value: '—', sub: 'No “Overall Budget” in Money Manager' }),
+    kpiTile(pea ? {
+      label: 'Expected for the PEA',
+      value: fmt(pea.amount),
+      sub: pea.taken >= 1
+        ? `${blur(fmt(pea.sent))} less ${blur(fmt(pea.taken))} over your everyday budget`
+        : 'All of it. Everyday spending is within budget',
+      progress: pea.amount / pea.sent,
+    } : { label: 'Expected for the PEA', value: '—', sub: 'No “Boursobank Budget” in Money Manager' }),
     kpiTile(g ? {
       label: 'PEA gain',
       value: fmtDelta(g.gain, null),
@@ -1294,14 +1342,6 @@ function renderKpis(txs) {
       sub: gap > 0 ? `${blur(fmt(gap))} below your ${fmt(LIVRET_TARGET)} floor` : `At your ${fmt(LIVRET_TARGET)} floor`,
       progress: STATE.livretA / LIVRET_TARGET,
     }),
-    kpiTile(staging == null ? {
-      label: 'Ready for the PEA', value: '—', sub: 'No Bourso LDDS balance. Press Refresh.',
-    } : {
-      label: 'Ready for the PEA',
-      value: fmtSigned(staging),
-      sub: `Bourso LDDS, target ${blur(fmt(target))}`,
-      progress: staging / target,
-    }),
   ].join('');
 }
 
@@ -1310,7 +1350,7 @@ function renderSpend(txs) {
   const f = computeFoodGroceries(txs);
   const next = c.cycle.end.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   document.getElementById('cycle-label').textContent =
-    `${c.cycle.label}. Next payday ${next}${c.cycle.source === 'predicted' ? ' (predicted)' : ''}`;
+    `${c.cycle.label}. Next cycle starts ${next}${c.cycle.source === 'predicted' ? ' (predicted)' : ''}`;
   document.getElementById('spend-cycle-start').value = toISODateLocal(c.cycle.start);
   document.getElementById('spend-cycle-end').value = toISODateLocal(c.cycle.end);
   document.getElementById('spend-kpis').innerHTML = [
@@ -1654,6 +1694,9 @@ function drawWealthChart() {
 function showSettings() {
   document.getElementById('modal-gemini').value = localStorage.getItem(LS_GEMINI) || '';
   document.getElementById('modal-export-url').value = localStorage.getItem(LS_EXPORT_URL) || '';
+  const sent = document.getElementById('modal-pea-sent');
+  sent.value = localStorage.getItem(LS_PEA_SENT) || '';
+  sent.placeholder = stagingTarget();
   document.getElementById('modal-overlay').style.display = 'flex';
   document.getElementById('modal-export-url').focus();
 }
@@ -1662,12 +1705,14 @@ function hideSettings() {
   if (el) el.style.display = 'none';
 }
 function saveSettings() {
-  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL]].forEach(([id, key]) => {
+  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL], ['modal-pea-sent', LS_PEA_SENT]].forEach(([id, key]) => {
     const value = document.getElementById(id).value.trim();
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
   });
   hideSettings();
+  renderAll();
+  hydrateCheckin();
 }
 
 function getExportWebAppUrl() {
@@ -1817,7 +1862,8 @@ function buildCheckinDossier(txs) {
   const inc = curIncome.inc;
   const prevExp = prev.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
   const prevInc = prevIncome.inc;
-  const pace = expectedPeaThisMonth(all);
+  const forPea = expectedForPea(all);
+  const budgetLeft = leftToSpend(all);
   const hero = computeHeroNwBoost();
   const livretGap = Math.max(0, LIVRET_TARGET - (STATE.livretA || 0));
   const saved = inc - exp;
@@ -2004,7 +2050,7 @@ function buildCheckinDossier(txs) {
     spendCycleLabel: cycle.label,
     spendCycleStart: toISODateLocal(cycle.start),
     spendCycleEnd: toISODateLocal(cycle.end),
-    exp, inc, prevExp, prevInc, pace, hero, livretGap,
+    exp, inc, prevExp, prevInc, forPea, budgetLeft, hero, livretGap,
     catNow: catNow.slice(0, 14),
     unusualCats,
     topExpenses,
@@ -2103,8 +2149,9 @@ function buildCheckinPrompt(ctx) {
     accounts: ctx.accounts,
     cashflowThisCycle: { income: Math.round(ctx.inc), spend: Math.round(ctx.exp), saved: Math.round(ctx.inc - ctx.exp) },
     cashflowPreviousCycle: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
-    expectedPeaIfPaceHolds: Math.round(ctx.pace.expectedToPea),
-    stagingTarget: Math.round(ctx.pace.stagingTarget),
+    leftToSpendThisCycle: ctx.budgetLeft ? Math.round(ctx.budgetLeft.left) : null,
+    expectedForPeaAfterCycle: ctx.forPea ? Math.round(ctx.forPea.amount) : null,
+    sentForPeaEachMonth: Math.round(stagingTarget()),
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),
     unusualSpendVsLastMonth: ctx.unusualCats.map(c => ({
       name: c.name,
