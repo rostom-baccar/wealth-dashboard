@@ -17,7 +17,7 @@ The **Refresh** button rebuilds **spend + staging + Finary** from Drive via Apps
 1. Calls the web app with `full=1&fresh=1` (JSONP, cache-busted).
 2. Apps Script picks the **newest** Drive `wallet-database` (trashes older duplicates), rebuilds **Spend** transactions + budgets.
 3. Extracts **Staging** (Savings → Bourso LDDS) from that same SQLite.
-4. Merges Drive `finary-balances.json` for **PEA / Livret / allocation**, then overlays staging so Finary cannot wipe LDDS.
+4. Merges the **newest** Drive `finary-balances.json` for **PEA / Livret / allocation**, then overlays staging so Finary cannot wipe LDDS.
 5. Returns the full snapshot → dashboard replaces live state (no stale localStorage leftover).
 
 Status pills after Refresh show ages for Spend / Staging / Finary.
