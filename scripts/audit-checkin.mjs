@@ -146,6 +146,19 @@ test('PEA gain matches Finary: shares against their cost, cash left out', () => 
   p.applyBalancesPayload({ ...balances, costBasis: 9966 });
   assert.equal(p.STATE.monthlyCostBasis, 10000);
 });
+test('statement history replaces estimates, and marks the gap before Finary starts', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({ transactions: [], balances: { ...balances, nwHistory: [
+    { date: '2025-12-20', nw: 9000, src: 'statement' }, { date: '2026-01-31', nw: 0, src: 'statement' },
+    { date: '2026-07-31', nw: 19000, src: 'statement' }, { date: '2026-10-10', nw: 20000 }, { date: '2026-12-23', nw: 21000 }] } });
+  const series = p.wealthHistorySeries();
+  assert(series.every(x => x.real), 'no estimate once history is recorded');
+  assert.equal(series.length, 6);
+  assert.deepEqual(Array.from(series.filter(x => x.gap), x => x.nw), [20000]);
+  assert.equal(p.heroCompareBaseline('1y').nw, 9000);
+  const note = p.historyNote(series.map(x => ({ ...x, x: x.at })));
+  assert.match(note, /31 Jul 2026.*10 Oct 2026/);
+});
 test('old estimated log entries are removed once, real ones stay', () => {
   const at = s => +new Date(s + 'T00:00:00');
   const p = load('2026-12-24T10:00:00', {

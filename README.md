@@ -82,7 +82,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Live **Refresh** via Apps Script web app (wallet export + Finary balances merge)
 - Net worth, its change over 1 month / 3 months / 1 year, and the split by account
 - Four key figures: surplus this pay cycle, PEA gain, Livret A buffer, staging ready for the PEA
-- **Overview**: net worth history (estimates dashed) or projection, PEA holdings, check-in on request
+- **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request
 - **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle
 - Hide amounts
 

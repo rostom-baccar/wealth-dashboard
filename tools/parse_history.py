@@ -6,7 +6,7 @@ import json
 import re
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -40,75 +40,63 @@ def parse_amt(s: str) -> float:
 
 
 def parse_livret_a(path: Path) -> dict:
-    text = pdf_text(path)
-    movements = []
-    # Lines like: 03.05    VIREMENT BACCAR ... 3 000,00  OR debit column
-    # Statement periods
-    periods = re.findall(
-        r"du\s+(\d{2}\.\d{2}\.\d{4})\s+au\s+(\d{2}\.\d{2}\.\d{4})",
-        text,
-        re.I,
-    )
-    soldes = []
-    for m in re.finditer(r"SOLDE EN EUROS\s+([\d\s]+,\d{2})", text):
-        soldes.append(parse_amt(m.group(1)))
+    """Closing balance of each statement, and the balance after every movement.
 
-    # Movement rows: DD.MM then libelle then optional debit/credit
-    # Keep it simple: capture dated VIR/VERSEMENT/INTERETS with trailing amount
-    for m in re.finditer(
-        r"(\d{2}\.\d{2})\s+([A-Z][^\n]{5,80}?)\s+([\d\s]+,\d{2})\s*$",
-        text,
-        re.M,
-    ):
-        day_mo, label, amt_s = m.group(1), m.group(2).strip(), m.group(3)
-        label_u = label.upper()
-        if "ANCIEN SOLDE" in label_u or "TOTAUX" in label_u or "SOLDE" in label_u:
+    Amounts are credits or debits depending on their column, so this reads the page layout.
+    A statement repeats its period on each page. Every statement must add up to its closing balance.
+    """
+    lines = []
+    for page in PdfReader(str(path)).pages:
+        lines += (page.extract_text(extraction_mode="layout") or "").split("\n")
+
+    periods, daily = [], []
+    start = end = opening = None
+    balance = 0.0
+    credit_col = None
+    moves = []
+    amount_at_end = r"(?<!\d)(\d{1,3}(?: \d{3})*,\d{2})\s*$"
+    for line in lines:
+        m = re.search(r"du\s+(\d{2}\.\d{2}\.\d{4})\s+au\s+(\d{2}\.\d{2}\.\d{4})", line)
+        if m:
+            start, end = (datetime.strptime(d, "%d.%m.%Y").date() for d in m.groups())
             continue
-        amt = parse_amt(amt_s)
-        # Heuristic: INTERESTS / VERSEMENT / VIREMENT credit vs debit
-        # Debit lines often have amount in debit column — hard without layout.
-        # Prefer credits for VIR/VERSEMENT; INTERETS as credit; some VIR are outflows.
-        kind = "transfer"
-        if "INTERET" in label_u or "INTÉRÊT" in label_u:
-            kind = "interest"
-            direction = "in"
-        elif "VERSEMENT" in label_u:
-            direction = "in"
-        elif "VIREMENT" in label_u or "VIR SEPA" in label_u or "VIR " in label_u:
-            # Can't reliably know debit vs credit from single amount — store raw
-            direction = "unknown"
+        if "DEBIT" in line and "CREDIT" in line:
+            credit_col = line.index("CREDIT")
+            continue
+        amt = re.search(amount_at_end, line)
+        if not amt or start is None:
+            continue
+        value = parse_amt(amt.group(1))
+        if "ANCIEN SOLDE" in line:
+            opening = balance = value
+            moves = []
+        elif "SOLDE EN EUROS" in line:
+            if opening is None or abs(balance - value) > 0.005:
+                raise ValueError(f"{path.name}: statement to {end} adds up to {balance:.2f}, not {value:.2f}")
+            periods.append({"from": start.strftime("%d-%m-%Y"), "to": end.strftime("%d-%m-%Y"), "balance": value})
+            daily += moves + [{"date": end.isoformat(), "balance": value}]
+            opening = None
         else:
-            direction = "unknown"
-        movements.append(
-            {
-                "datePartial": day_mo.replace(".", "-"),  # DD-MM; year from nearby period
-                "label": re.sub(r"\s+", " ", label)[:80],
-                "amount": amt,
-                "kind": kind,
-                "direction": direction,
-            }
-        )
+            row = re.match(r"\s*(\d{2})\.(\d{2})\s+[A-Z]", line)
+            if not row or opening is None or credit_col is None:
+                continue
+            day, month = int(row.group(1)), int(row.group(2))
+            dates = [datetime(y, month, day).date() for y in {start.year, end.year}]
+            # Rows carry no year. A few are booked a day before the period starts.
+            moved = min(dates, key=lambda d: max((start - d).days, (d - end).days, 0))
+            balance = round(balance + (value if amt.end(1) > credit_col else -value), 2)
+            moves.append({"date": moved.isoformat(), "balance": balance})
 
-    # Month-end balances from SOLDE EN EUROS paired with periods (best effort)
-    balances = []
-    for i, (start, end) in enumerate(periods):
-        bal = soldes[i] if i < len(soldes) else None
-        balances.append(
-            {
-                "from": start.replace(".", "-"),
-                "to": end.replace(".", "-"),
-                "balance": bal,
-            }
-        )
-
+    # Keep the last balance of each day.
+    by_day = {d["date"]: d["balance"] for d in daily}
     return {
         "account": "livretA",
         "source": path.name,
-        "periods": balances,
-        "movementsRaw": movements[:500],
-        "latestBalanceFromPdf": soldes[-1] if soldes else None,
-        "firstPeriod": periods[0] if periods else None,
-        "lastPeriod": periods[-1] if periods else None,
+        "periods": periods,
+        "daily": [{"date": d, "balance": b} for d, b in sorted(by_day.items())],
+        "latestBalanceFromPdf": periods[-1]["balance"] if periods else None,
+        "firstPeriod": periods[0]["from"] if periods else None,
+        "lastPeriod": periods[-1]["to"] if periods else None,
     }
 
 
@@ -145,6 +133,142 @@ def parse_pea_especes(path: Path) -> dict:
         "totalFundedExSmall": round(funded, 2),
         "totalAllCredits": round(sum(c["amount"] for c in rows), 2),
     }
+
+
+def parse_pea_operations(path: Path) -> list[dict]:
+    """PEA cash movements with the shares bought or sold: [{date, cash, security?, shares?}].
+
+    Every statement must add up to its closing balance.
+    """
+    amount = r"(\d{1,3}(?:\.\d{3})*,\d{2})$"
+    ops = []
+    cash = 0.0
+    for page in PdfReader(str(path)).pages:
+        for raw in (page.extract_text(extraction_mode="layout") or "").split("\n"):
+            line = re.sub(r"\s+", " ", raw).strip()
+            if re.match(r"(?:\d{2}/\d{2}/\d{4} ANCIEN SOLDE|Solde au) ", line):
+                cash = parse_amt(line.split(" ")[-1])
+            elif re.search(r"nouveau solde", line, re.I):
+                closing = parse_amt(line.split(" ")[-1])
+                if abs(cash - closing) > 0.005:
+                    raise ValueError(f"{path.name}: PEA cash adds up to {cash:.2f}, not {closing:.2f}")
+            elif m := re.match(r"(\d{2}/\d{2}/\d{4}) (VIR|ACHAT|VENTE|Reprise)\b(.*?) " + amount, line):
+                day, kind, middle, value = m.groups()
+                move = parse_amt(value) * (-1 if kind == "ACHAT" else 1)
+                cash = round(cash + move, 2)
+                if kind == "Reprise":  # balance carried over to the new account number
+                    continue
+                op = {"date": datetime.strptime(day, "%d/%m/%Y").date().isoformat(), "cash": move}
+                inline = re.match(r" ETRANGER (\d+) (.+)", middle)
+                if inline:
+                    op["shares"] = int(inline.group(1))
+                    op["security"] = security_key(inline.group(2))
+                ops.append(op)
+            elif ops and (m := re.match(r"Nom ?de ?la ?valeur ?: ?(.+)", line)):
+                ops[-1]["security"] = security_key(m.group(1))
+            elif ops and (m := re.match(r"Quantité ?: ?(\d+)", line)):
+                ops[-1]["shares"] = int(m.group(1)) * (1 if ops[-1]["cash"] < 0 else -1)
+    return ops
+
+
+def security_key(name: str) -> str:
+    """Statements name the same fund in several ways."""
+    compact = re.sub(r"[^A-Z0-9]", "", name.upper())
+    for symbol, starts in {
+        "WPEA": ("ISHSVIISMWSP", "ISMSWSP"),
+        "PNAS": ("AMPNAS",),
+        "PAASI": ("AMPEAASEM",),
+    }.items():
+        if compact.startswith(starts):
+            return symbol
+    return compact
+
+
+def parse_pee_tranches(paths: list[Path]) -> dict:
+    """PEE value by unlock year and statement date: {"2030": {"2025-12-31": 1925.14}}."""
+    rows = set()
+    for path in paths:
+        if not path.exists():
+            continue
+        company = asof = None
+        for page in PdfReader(str(path)).pages:
+            text = re.sub(r"[ \xa0]+", " ", page.extract_text(extraction_mode="layout") or "")
+            m = re.search(r"Entreprise ?: ?([^\n]+)", text)
+            if m:
+                company = re.sub(r"[^a-z]", "", m.group(1).lower())[:6]
+            m = re.search(r"épargne (?:retraite )?au (\d{2}/\d{2}/\d{4})", text)
+            if m:
+                asof = datetime.strptime(m.group(1), "%d/%m/%Y").date().isoformat()
+            if not asof:
+                continue
+            for year, parts, value in re.findall(r"01/06/(\d{4}) (\d+,\d+) (\d[\d ]*,\d{2})", text):
+                rows.add((asof, company, year, parts, value))
+    tranches: dict = {}
+    for asof, _company, year, _parts, value in rows:
+        by_date = tranches.setdefault(year, {})
+        by_date[asof] = round(by_date.get(asof, 0) + parse_amt(value), 2)
+    return {y: dict(sorted(v.items())) for y, v in sorted(tranches.items())}
+
+
+def interpolate(points: list[tuple[date, float]], day: date) -> float:
+    """Straight line between known values, flat before the first and after the last."""
+    before = [p for p in points if p[0] <= day]
+    after = [p for p in points if p[0] >= day]
+    if not before:
+        return after[0][1]
+    if not after or before[-1][0] == after[0][0]:
+        return before[-1][1]
+    (d0, v0), (d1, v1) = before[-1], after[0]
+    return v0 + (v1 - v0) * (day - d0).days / (d1 - d0).days
+
+
+def build_net_worth(livret: dict, pea_ops: list[dict], pee_tranches: dict) -> list[dict]:
+    """Net worth from the statements: [{date, nw, src: "statement"}], up to the last Livret A statement.
+
+    Livret A, PEA cash and share counts are exact. Shares are valued at the owner's own trade
+    prices, on a straight line between trades. The PEE is on a straight line between its
+    statements, and each payment is dated 1 June, five years before it unlocks.
+    """
+    daily = [(date.fromisoformat(d["date"]), d["balance"]) for d in livret.get("daily") or []]
+    if not daily:
+        return []
+    first, last = daily[0][0], daily[-1][0]
+
+    prices: dict = {}
+    for op in pea_ops:
+        if op.get("shares"):
+            day = date.fromisoformat(op["date"])
+            prices.setdefault(op["security"], {})[day] = abs(op["cash"] / op["shares"])
+    prices = {s: sorted(p.items()) for s, p in prices.items()}
+
+    def pea_at(day: date) -> float:
+        done = [op for op in pea_ops if date.fromisoformat(op["date"]) <= day]
+        shares: dict = defaultdict(int)
+        for op in done:
+            if op.get("shares"):
+                shares[op["security"]] += op["shares"]
+        return sum(op["cash"] for op in done) + sum(
+            n * interpolate(prices[s], day) for s, n in shares.items() if n
+        )
+
+    def pee_at(day: date) -> float:
+        return sum(
+            interpolate([(date.fromisoformat(d), v) for d, v in values.items()], day)
+            for unlock, values in pee_tranches.items()
+            if day >= date(int(unlock) - 5, 6, 1)
+        )
+
+    days = {d for d, _ in daily}
+    days |= {date.fromisoformat(op["date"]) for op in pea_ops}
+    days |= {date(int(y) - 5, 6, 1) for y in pee_tranches}
+    # Month ends keep quiet periods flat instead of sloping to the next movement.
+    days |= {date(y, m, 1) - timedelta(days=1) for y in range(first.year, last.year + 2) for m in range(1, 13)}
+    livret_at = lambda day: [b for d, b in daily if d <= day][-1]  # noqa: E731
+    return [
+        {"date": d.isoformat(), "nw": round(livret_at(d) + pea_at(d) + pee_at(d), 2), "src": "statement"}
+        for d in sorted(days)
+        if first <= d <= last
+    ]
 
 
 def parse_avis_operes(path: Path) -> dict:
@@ -243,6 +367,7 @@ def main() -> None:
     pea_cash = PRIV / "pea_releves_espece.pdf"
     if pea_cash.exists():
         history["pea"]["cash"] = parse_pea_especes(pea_cash)
+        history["pea"]["operations"] = parse_pea_operations(pea_cash)
         c = history["pea"]["cash"]
         print("PEA opened", c["openedAt"], "funded≥30€", c["totalFundedExSmall"],
               "n contrib", len(c["contributions"]))
@@ -256,6 +381,13 @@ def main() -> None:
     history["pee"] = parse_pee(pee_paths)
     print("PEE total", history["pee"]["totalGross"], "employers",
           [e["name"] for e in history["pee"]["employers"]])
+
+    history["netWorth"] = build_net_worth(
+        history["livretA"] or {}, history["pea"].get("operations") or [], parse_pee_tranches(pee_paths)
+    )
+    if history["netWorth"]:
+        print("Net worth from statements:", history["netWorth"][0]["date"], "→", history["netWorth"][-1]["date"],
+              len(history["netWorth"]), "points")
 
     OUT.write_text(json.dumps(history, indent=2, ensure_ascii=False))
     print("Wrote", OUT)
