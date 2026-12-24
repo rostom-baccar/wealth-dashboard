@@ -208,6 +208,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .cycle-edit{margin-top:14px}
 .cycle-edit summary{cursor:pointer;font-size:13px;color:var(--muted);width:fit-content}
 .cycle-edit summary:hover{color:var(--text)}
+.cycle-notice:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:14px;font-size:13px;color:var(--warn)}
 .cycle-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:12px}
 .cycle-bar label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
 .cycle-bar input{height:36px;width:auto}
@@ -290,6 +291,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <div class="hero-split" id="hero-split"></div>
   </section>
 
+  <p class="cycle-notice" id="cycle-notice" hidden></p>
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
   <nav class="tabs" role="tablist" aria-label="Dashboard sections">
@@ -1165,12 +1167,33 @@ function resolveSpendCycle(asOf = new Date()) {
   if (manual && day >= manual.start && day < manual.end) {
     return cycleBetween(manual.start, manual.end, 'manual');
   }
+  return paydayCycle(day);
+}
+
+/** The cycle from paydays alone. With `extra` empty, the dates you entered are left out. */
+function paydayCycle(day, extra = loadExtraPaydays()) {
   const y = day.getFullYear();
   let m = day.getMonth();
-  if (paydayInMonth(y, m).date > day) m -= 1;
-  const start = paydayInMonth(y, m).date;
-  const next = paydayInMonth(y, m + 1);
+  if (paydayInMonth(y, m, extra).date > day) m -= 1;
+  const start = paydayInMonth(y, m, extra).date;
+  const next = paydayInMonth(y, m + 1, extra);
   return cycleBetween(start, next.date, next.known ? 'known' : 'predicted');
+}
+
+/** What to say while dates you entered change the running cycle, in this cycle or a later one. Empty otherwise. */
+function enteredDatesNote() {
+  const now = new Date();
+  const used = resolveSpendCycle(now);
+  const auto = paydayCycle(startOfLocalDay(now.getFullYear(), now.getMonth() + 1, now.getDate()), []);
+  if (+used.start === +auto.start && +used.end === +auto.end) return '';
+  return `Pay cycle set by dates you entered: ${used.label}. Automatic dates: ${auto.label}.`;
+}
+
+function renderCycleNotice() {
+  const note = enteredDatesNote();
+  const el = document.getElementById('cycle-notice');
+  el.hidden = !note;
+  el.innerHTML = note && `${note} <button type="button" class="btn" onclick="resetSpendCycleToAuto()">Use automatic dates</button>`;
 }
 
 function applySpendCycleFromUI() {
@@ -1669,6 +1692,7 @@ function renderAll() {
   if (projMonthly == null && STATE.peaMonthly > 0) projMonthly = STATE.peaMonthly;
   recordNwSnapshot();
   renderHero();
+  renderCycleNotice();
   renderKpis(txs);
   renderSpend(txs);
   renderBudgets(txs);

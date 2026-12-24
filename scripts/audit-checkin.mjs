@@ -125,6 +125,15 @@ test('manual dates do not leak into the previous cycle', () => {
   assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date(+cycle.start - 1)).end), '2026-12-26');
   assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date('2026-12-21')).start), '2026-11-25');
 });
+test('dates you entered are pointed out while they change the cycle', () => {
+  const at = (now, start, end) => load(now, start && {
+    dashboard_spend_cycle: JSON.stringify({ start, end }), dashboard_paydays_extra: JSON.stringify([start, end]) }).enteredDatesNote();
+  assert.equal(at('2026-12-24T10:00:00'), '');
+  assert.equal(at('2026-12-24T10:00:00', '2026-11-25', '2026-12-26'), '', 'same as automatic');
+  assert.match(at('2026-12-24T10:00:00', '2026-11-30', '2026-12-26'), /30 Nov .*Automatic dates: 25 Nov/);
+  assert.equal(at('2026-12-27T10:00:00', '2026-11-30', '2026-12-26'), '', 'no effect on the next cycle');
+  assert.match(at('2026-12-30T10:00:00', '2026-11-30', '2026-12-28'), /28 Dec .*Automatic dates: 26 Dec/, 'still in effect in the next cycle');
+});
 test('clock change does not lose a day', () => {
   const p = load('2027-04-05T10:00:00', { dashboard_spend_cycle: '{"start":"2027-03-25","end":"2027-04-27"}' });
   assert.equal(p.cycleTotals([]).daysLeft, 22);
