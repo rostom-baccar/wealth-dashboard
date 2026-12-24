@@ -1,247 +1,171 @@
 #!/usr/bin/env node
 /**
- * Self-audit for the wealth-dashboard AI check-in path.
+ * Self-audit: runs the dashboard's own script from index.html against made-up data and a fixed clock.
  * Exit 0 = clean. Exit 1 = failures (printed as FAIL lines).
  *
  * Run: node scripts/audit-checkin.mjs
  */
+process.env.TZ = 'Europe/Paris';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const htmlPath = path.join(root, 'index.html');
-const gsPath = path.join(root, 'WalletExport.gs');
-const snapPath = path.join(root, 'data', 'wallet-snapshot.json');
+const read = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+const html = read('index.html');
+const script = html.match(/<script>([\s\S]*)<\/script>\s*<\/body>/)[1];
+const start = script.lastIndexOf('/* ── Start ── */');
+assert(start > 0, 'start marker missing');
 
-const fails = [];
-const oks = [];
-function ok(name) { oks.push(name); }
-function fail(name, detail) { fails.push(detail ? `${name}: ${detail}` : name); }
-
-const html = fs.readFileSync(htmlPath, 'utf8');
-const gs = fs.existsSync(gsPath) ? fs.readFileSync(gsPath, 'utf8') : '';
-const snap = fs.existsSync(snapPath) ? JSON.parse(fs.readFileSync(snapPath, 'utf8')) : null;
-
-// --- Script parse ---
-const scriptMatch = html.match(/<script>([\s\S]*)<\/script>\s*<\/body>/);
-if (!scriptMatch) fail('script-extract', 'no <script> before </body>');
-else {
-  try {
-    // eslint-disable-next-line no-new-func
-    new Function(scriptMatch[1]);
-    ok('script-parses');
-  } catch (e) {
-    fail('script-parses', e.message);
+/** The page's functions, with the clock at `now` and the given localStorage. */
+function load(now, storage = {}) {
+  const store = new Map(Object.entries(storage));
+  class Clock extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(now); }
+    static now() { return +new Date(now); }
   }
+  const page = {
+    console, Intl, Date: Clock, store,
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k),
+    },
+  };
+  vm.createContext(page);
+  vm.runInContext(script.slice(0, start) + '\n;globalThis.STATE = STATE;', page);
+  return page;
 }
 
-// --- Contract: required symbols / anti-regressions ---
-const required = [
-  ['parseWalletDate', /function parseWalletDate\(/],
-  ['localDayStr', /function localDayStr\(/],
-  ['checkinDataFingerprint', /function checkinDataFingerprint\(/],
-  ['ledgerFingerprint', /function ledgerFingerprint\(/],
-  ['clearAiCache', /function clearAiCache\(/],
-  ['getAiCache fp gate', /cached\.fp !== checkinDataFingerprint\(\)/],
-  ['setAiCache stores fp', /fp:\s*checkinDataFingerprint\(\)/],
-  ['googleSearch camelCase', /googleSearch:\s*\{\s*\}/],
-  ['no snake_case search tool', null], // special
-  ['isGeminiFatalError', /function isGeminiFatalError\(/],
-  ['fatal 401/403/429', /status === 401 \|\| status === 403 \|\| status === 429/],
-  ['quota detector', /function isGeminiQuotaError\(/],
-  ['quota cooldown', /LS_GEMINI_COOLDOWN|gemini_quota_cooldown_until/],
-  ['thought filter', /p\.thought !== true/],
-  ['thinkingBudget 2.5 only', /if \(\/2\\\.5\/\.test\(modelId\)\)/],
-  ['unbudgetedCats', /unbudgetedCats/],
-  ['labeledAnchors', /labeledAnchors/],
-  ['regen on ledgerChanged', /if \(ledgerChanged\)[\s\S]{0,160}generateAiSummary/],
-  ['balances save regen', /checkinDataFingerprint\(\) !== prevFp/],
-  ['hero vs clears cache', /function onHeroVsChange\([\s\S]*?clearAiCache\(\)/],
-  ['offline never cached', /meta\.source !== 'ai'/],
-  ['asOf local day', /asOf:\s*ctx\.today/],
-  ['cache key v11+', /dashboard_ai_checkin_v1[1-9]/],
-  ['wealth perf split', /function computeWealthPerfSplit\(/],
-  ['hero perf you/markets', /id="hero-perf-you"/],
-  ['controllable in dossier', /controllablePerfEur/],
-  ['goThisMonth scrolls', /function goThisMonth\(/],
-  ['perf history bins', /function buildPerfHistoryBins\(/],
-  ['perf hist bar chart', /type:\s*'bar'/],
-  ['section folds', /function toggleFold\(/],
-];
+const balances = {
+  updatedAt: '2026-12-23T08:00:00Z', pea: 12000, livretA: 8200, pee: 1000, costBasis: 10000, peaMonthly: 700,
+  peaContributions: [{ date: '2026-01-10', amount: 4000 }, { date: '2026-06-10', amount: 6000 }],
+  livretHistory: [{ from: '01-01-2026', to: '31-01-2026', balance: 9000 }],
+};
+const tx = (date, amount, category, memo = '') => ({ date, amount, category, memo, type: amount > 0 ? 'Income' : 'Expense' });
+const budgets = [{ name: 'Food & Groceries', amount: 330, categories: ['Food', 'Groceries'] }];
 
-for (const [name, re] of required) {
-  if (name === 'no snake_case search tool') {
-    if (/google_search\s*:/.test(html)) fail(name, 'found google_search: — must be googleSearch');
-    else ok(name);
-    continue;
-  }
-  if (re.test(html)) ok(name);
-  else fail(name, 'pattern missing');
+let failed = 0;
+function test(name, fn) {
+  try { fn(); console.log('OK  ' + name); }
+  catch (e) { failed++; console.log(`FAIL ${name}: ${e.message}`); }
 }
+const days = (p, c) => [p.toISODateLocal(c.start), p.toISODateLocal(c.end)].join(' ');
 
-// --- Export date format must match parser (MM/dd) ---
-if (/formatDate\([^,]+,\s*'Europe\/Paris',\s*'MM\/dd\/yyyy/.test(gs)) ok('export-date-mmdd');
-else fail('export-date-mmdd', 'WalletExport.gs should format MM/dd/yyyy for Paris');
-
-if (/new Date\(\+m\[3\],\s*\+m\[1\]\s*-\s*1,\s*\+m\[2\]/.test(html)) ok('parser-mmdd');
-else fail('parser-mmdd', 'parseWalletDate should treat first number as month');
-
-// --- Pure helpers mirrored from index.html ---
-function parseWalletDate(raw) {
-  if (raw instanceof Date) return Number.isNaN(+raw) ? null : raw;
-  const s = String(raw || '').trim();
-  if (!s) return null;
-  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) {
-    return new Date(+m[3], +m[1] - 1, +m[2], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
-  }
-  const isoDay = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[Tt ].*)?$/);
-  if (isoDay) {
-    const time = s.match(/[Tt ](\d{2}):(\d{2})(?::(\d{2}))?/);
-    return new Date(
-      +isoDay[1], +isoDay[2] - 1, +isoDay[3],
-      time ? +time[1] : 0, time ? +time[2] : 0, time ? +(time[3] || 0) : 0,
-    );
-  }
-  const iso = new Date(s);
-  return Number.isNaN(+iso) ? null : iso;
-}
-
-function localDayStr(d) {
-  const x = d instanceof Date ? d : parseWalletDate(d);
-  if (!x || Number.isNaN(+x)) return '';
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-}
-
-function extractGeminiText(data) {
-  const parts = data?.candidates?.[0]?.content?.parts;
-  if (!Array.isArray(parts)) return '';
-  return parts
-    .filter((p) => p && p.thought !== true && typeof p.text === 'string' && p.text.trim())
-    .map((p) => p.text)
-    .join('')
-    .trim();
-}
-
-function isGeminiQuotaError(err) {
-  const status = err && err.status;
-  const msg = String((err && err.message) || '');
-  return status === 429 || /RESOURCE_EXHAUSTED|quota|rate.?limit|billing details/i.test(msg);
-}
-
-function isGeminiFatalError(err) {
-  const status = err && err.status;
-  const msg = String((err && err.message) || '');
-  if (status === 401 || status === 403 || status === 429) return true;
-  if (isGeminiQuotaError(err)) return true;
-  if (status === 400 && /api[_ ]?key|API_KEY|invalid|permission|CONSUMER|expired/i.test(msg)) return true;
-  return false;
-}
-
-// Date parse unit tests
-{
-  const d = parseWalletDate('11/15/2026, 01:18');
-  if (d && d.getFullYear() === 2026 && d.getMonth() === 10 && d.getDate() === 15) ok('parse-mmdd-sample');
-  else fail('parse-mmdd-sample', String(d));
-
-  const iso = parseWalletDate('2026-11-15');
-  if (iso && localDayStr(iso) === '2026-11-15') ok('parse-iso-local-day');
-  else fail('parse-iso-local-day', localDayStr(iso));
-
-  // Must NOT shift calendar day via UTC for date-only
-  const day = parseWalletDate('2026-01-01');
-  if (day && day.getFullYear() === 2026 && day.getMonth() === 0 && day.getDate() === 1) ok('parse-no-utc-shift');
-  else fail('parse-no-utc-shift', String(day));
-}
-
-// Thought filtering
-{
-  const text = extractGeminiText({
-    candidates: [{
-      content: {
-        parts: [
-          { text: 'thinking aloud', thought: true },
-          { text: 'Final answer about wealth.' },
-        ],
-      },
-    }],
+test('pay cycle rolls over after the last known payslip', () => {
+  const p = load('2026-12-24T10:00:00');
+  assert.equal(days(p, p.resolveSpendCycle()), '2026-12-22 2027-01-26');
+});
+test('payday itself starts the new cycle', () => {
+  const p = load(0);
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-24T23:00:00'))), '2026-10-27 2026-11-25');
+  assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-25T01:00:00'))), '2026-11-25 2026-12-22');
+});
+test('manual dates do not leak into the previous cycle', () => {
+  const p = load('2026-12-24T10:00:00', { dashboard_spend_cycle: '{"start":"2026-12-23","end":"2027-01-27"}' });
+  const cycle = p.resolveSpendCycle();
+  assert.equal(days(p, cycle), '2026-12-23 2027-01-27');
+  assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date(+cycle.start - 1)).end), '2027-01-26');
+  assert.equal(p.toISODateLocal(p.resolveSpendCycle(new Date('2026-12-21')).start), '2026-11-25');
+});
+test('clock change does not lose a day', () => {
+  const p = load('2027-04-05T10:00:00', { dashboard_spend_cycle: '{"start":"2027-03-25","end":"2027-04-27"}' });
+  assert.equal(p.cycleTotals([]).daysLeft, 22);
+  assert.equal(p.dayDiff(p.parseISODateLocal('2027-03-25'), p.parseISODateLocal('2027-04-05')), 11);
+});
+test('expected salary counts until the real one is booked, and only in the running cycle', () => {
+  const p = load('2026-12-24T10:00:00');
+  const past = [tx('12/01/2026, 09:00', 3000, 'Salary'), tx('11/01/2026, 09:00', 3000, 'Salary')];
+  p.applySnapshotData({ transactions: past, balances });
+  assert.equal(p.cycleTotals(p.STATE.transactions).inc, 3000);
+  assert.equal(p.cycleTotals(p.STATE.transactions).expected, true);
+  p.applySnapshotData({ transactions: [], balances: { ...balances, monthlyNetIncome: 2500 } });
+  assert.equal(p.cycleIncomeDetail([], new Date('2026-12-01')).inc, 0);
+  const q = load('2027-01-02T10:00:00');
+  q.applySnapshotData({ transactions: [tx('01/01/2027, 09:00', 3100, 'Salary'), ...past], balances });
+  assert.equal(q.cycleTotals(q.STATE.transactions).inc, 3100);
+  assert.equal(q.cycleTotals(q.STATE.transactions).expected, false);
+});
+test('Food & Groceries per day', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({
+    transactions: [tx('12/24/2026, 09:00', -10, 'Food'), tx('12/22/2026, 09:00', -33, 'Groceries'), tx('12/21/2026, 09:00', -99, 'Food')],
+    balances, budgets,
   });
-  if (text === 'Final answer about wealth.') ok('extract-skips-thoughts');
-  else fail('extract-skips-thoughts', JSON.stringify(text));
-}
+  const f = p.computeFoodGroceries(p.STATE.transactions);
+  assert.equal(f.spent, 43);
+  assert.equal(f.spentToday, 10);
+  assert.equal(f.daysLeft, 33);
+  assert.equal(f.perDay, 9);
+});
+test('saved balances only win over the vault when newer', () => {
+  const p = load(0);
+  assert.equal(p.isNewerBalance({ date: '2026-12-23' }, { updatedAt: '2026-11-19' }), true);
+  assert.equal(p.isNewerBalance({ date: '2026-11-19' }, { updatedAt: '2026-12-23' }), false);
+  assert.equal(p.isNewerBalance({}, { updatedAt: '2026-12-23' }), false);
+});
+test('cleared staging replaces an old value', () => {
+  const p = load(0);
+  p.applyBalancesPayload({ boursoLdds: 900 });
+  p.applyBalancesPayload({ pea: 1 });
+  assert.equal(p.STATE.boursoLdds, 900);
+  p.applyBalancesPayload({ boursoLdds: null });
+  assert.equal(p.STATE.boursoLdds, null);
+});
+test('history marks estimates and never logs them as real', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({ transactions: [], balances });
+  p.recordNwSnapshot();
+  const log = p.readNwLog();
+  assert.deepEqual(Array.from(log, e => p.localDayStr(new p.Date(e.at)) + ' ' + e.nw), ['2026-12-23 21200']);
+  const h = p.wealthHistorySeries();
+  assert.deepEqual(Array.from(h, x => x.real), [false, false, false, true, true]);
+  assert.equal(h[0].pea, 4800);
+  assert.equal(h[2].nw, 12000 + 9000 + 1000);
+});
+test('old estimated log entries are removed once, real ones stay', () => {
+  const at = s => +new Date(s + 'T00:00:00');
+  const p = load('2026-12-24T10:00:00', {
+    dashboard_nw_log: JSON.stringify([{ at: at('2026-06-10'), nw: 5 }, { at: at('2026-11-20'), nw: 20000, pea: 11000 }]),
+  });
+  p.applySnapshotData({ transactions: [], balances });
+  p.dropReconstructedLogEntries();
+  assert.deepEqual(Array.from(p.readNwLog(), e => e.nw), [20000]);
+  const h = p.computeHeroNwBoost();
+  assert.equal(h.amount, 1200);
+  assert.equal(h.baseline.real, true);
+});
+test('negative axis values keep their sign', () => assert.match(load(0).fmtAxis(-500), /^−€500$/));
+test('wallet text is escaped', () => assert.equal(load(0).esc('<b>&"'), '&lt;b&gt;&amp;&quot;'));
+test('dates parse as MM/dd local days', () => {
+  const p = load(0);
+  assert.equal(p.localDayStr('11/15/2026, 01:18'), '2026-11-15');
+  assert.equal(p.localDayStr('2026-01-01'), '2026-01-01');
+  assert.match(read('WalletExport.gs'), /'Europe\/Paris',\s*'MM\/dd\/yyyy/);
+});
+test('projection uses the chosen yearly rate', () => {
+  const p = load(0);
+  p.STATE.pea = 1000;
+  assert.equal(Math.round(p.projectWealth(1, 0.1, 0)[1].nw), 1100);
+});
+test('check-in covers surplus, memos and the PEA split', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({ transactions: [tx('12/23/2026, 09:00', -60, 'Out of budget', 'Luggage')], balances, budgets });
+  const ctx = p.buildCheckinDossier(p.STATE.transactions);
+  assert.equal(ctx.labeledAnchors[0].memo, 'Luggage');
+  assert.equal(ctx.unbudgetedCats[0].name, 'Out of budget');
+  const w = ctx.wealthDecomposition;
+  assert.equal(w.peaMarkToMarketEur, w.peaDeltaEur - w.peaFundedEur);
+  assert.match(p.localCheckinText(ctx), /Luggage/);
+  assert.match(p.buildCheckinPrompt(ctx), /controllablePerfEur/);
+});
+test('model thoughts are never shown', () => {
+  assert.equal(load(0).extractGeminiText({ candidates: [{ content: { parts: [{ text: 'hm', thought: true }, { text: 'Answer' }] } }] }), 'Answer');
+});
+test('inline handlers and looked-up ids exist', () => {
+  for (const [, fn] of html.matchAll(/ on\w+="(?:if\([^)]*\))?(\w+)\(/g)) assert(script.includes(`function ${fn}(`), fn);
+  const ids = new Set([...html.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]));
+  for (const [, id] of script.matchAll(/getElementById\('([\w-]+)'\)/g)) assert(ids.has(id), id);
+});
 
-// Fatal error classification
-{
-  const cases = [
-    [{ status: 401, message: 'x' }, true],
-    [{ status: 403, message: 'x' }, true],
-    [{ status: 429, message: 'x' }, true],
-    [{ status: 400, message: 'API key not valid' }, true],
-    [{ status: 404, message: 'model not found' }, false],
-    [{ status: 500, message: 'oops' }, false],
-  ];
-  for (const [err, want] of cases) {
-    const got = isGeminiFatalError(err);
-    if (got === want) ok(`fatal-${err.status}`);
-    else fail(`fatal-${err.status}`, `got ${got} want ${want}`);
-  }
-  // Google's real wording — must match even when status is missing/odd.
-  const quotaMsg = { status: 400, message: 'You exceeded your current quota, please check your plan and billing details.' };
-  if (isGeminiQuotaError(quotaMsg) && isGeminiFatalError(quotaMsg)) ok('quota-exceeded-wording');
-  else fail('quota-exceeded-wording');
-}
-
-// Snapshot life-event surface (dossier must be able to see these)
-if (snap && Array.isArray(snap.transactions)) {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const month = snap.transactions
-    .map((t) => ({ ...t, date: parseWalletDate(t.date) }))
-    .filter((t) => t.date && t.date.getFullYear() === y && t.date.getMonth() === m);
-
-  const budgets = snap.budgets || [];
-  const budgeted = new Set();
-  budgets.forEach((b) => (b.categories || []).forEach((c) => budgeted.add(c)));
-
-  const oob = month.filter((t) => !budgeted.has(t.category) || /out of budget/i.test(t.category || ''));
-  const labeled = month.filter((t) => (t.memo || '').trim());
-
-  if (month.length > 0) ok(`snapshot-month-tx(${month.length})`);
-  else fail('snapshot-month-tx', 'no txs in current calendar month — check date parse');
-
-  // Out of budget category should not be on a budget's category list
-  const oobOnBudget = budgets.some((b) => (b.categories || []).some((c) => /out of budget/i.test(c)));
-  if (!oobOnBudget) ok('oob-not-on-budget-list');
-  else fail('oob-not-on-budget-list', 'Out of budget listed under a budget — catch-all logic may double-count');
-
-  if (oob.length >= 0) ok(`oob-month-count(${oob.length})`);
-  if (labeled.length >= 0) ok(`labeled-month-count(${labeled.length})`);
-
-  // Luggage-style memos should remain visible to labeledAnchors path
-  const luggage = month.find((t) => /luggage/i.test(t.memo || ''));
-  if (luggage) {
-    if (!budgeted.has(luggage.category) || /out of budget/i.test(luggage.category)) ok('luggage-unbudgeted-memo');
-    else fail('luggage-unbudgeted-memo', `Luggage on budgeted cat ${luggage.category}`);
-  } else {
-    ok('luggage-absent-ok');
-  }
-} else {
-  fail('snapshot-load', 'data/wallet-snapshot.json missing or invalid');
-}
-
-// Prompt must still push life events + markets
-if (/labeledMoneyMovements/.test(html) && /portfolioMoveLikelyDominatesWealthChange/.test(html)) {
-  ok('prompt-life-and-markets');
-} else fail('prompt-life-and-markets');
-
-if (/controllablePerfEur \(You\)|controllablePerfEur/.test(html) && /nonControllablePerfEur/.test(html)) {
-  ok('prompt-you-vs-markets');
-} else fail('prompt-you-vs-markets');
-
-// Output
-for (const name of oks) console.log(`OK  ${name}`);
-for (const f of fails) console.log(`FAIL ${f}`);
-console.log(`\n${oks.length} passed, ${fails.length} failed`);
-process.exit(fails.length ? 1 : 0);
+console.log(failed ? `\n${failed} failed` : '\nAll passed');
+process.exit(failed ? 1 : 0);
