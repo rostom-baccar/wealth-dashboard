@@ -81,7 +81,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Hard lock + encrypted vault unlock (per-device remember)
 - Live **Refresh** via Apps Script web app (wallet export + Finary balances merge)
 - Net worth, its change over 1 month / 3 months / 1 year, and the split by account
-- Four key figures: left to spend this cycle, expected for the PEA, PEA gain, Livret A buffer. Left to spend is the “Overall Budget” in Money Manager less this cycle's spending in its categories. Expected for the PEA is the BoursoBank LDDS balance logged in the Savings profile, shown as it is
+- Three key figures: expected for the PEA, PEA gain, Livret A buffer. Expected for the PEA is the BoursoBank LDDS balance logged in the Savings profile, shown as it is
 - Pay cycles start on payday, except December's, which starts on the 26th
 - **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request
 - **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle

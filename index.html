@@ -141,8 +141,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-mix-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:10px}
 
 /* Key figures: one panel, ruled into cells */
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-#spend-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .kpi{display:flex;flex-direction:column;padding:18px 20px 20px;background:var(--panel);min-width:0}
 .kpi-lbl{font-size:13px;color:var(--muted)}
 .kpi-val{font-family:var(--serif);font-size:30px;letter-spacing:-0.02em;line-height:1.2;margin:6px 0 4px;white-space:nowrap}
@@ -234,7 +233,6 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 @media (prefers-reduced-motion:reduce){.spin{animation:none}.btn{transition:none}html{scroll-behavior:auto}}
 @media (max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding:32px 0}
-  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .two-col,.two-col.even{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:560px){
@@ -244,8 +242,8 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
   .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .top-actions{gap:0}
   .kpi{padding:14px 14px 16px}.kpi-val{font-size:25px}
-  #spend-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #spend-kpis .kpi:last-child{grid-column:1/-1}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis .kpi:last-child{grid-column:1/-1}
   .proj-controls{grid-template-columns:minmax(0,1fr)}
   .chart-wrap{height:270px}
   .seg button{height:34px}
@@ -291,7 +289,6 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <div class="hero-split" id="hero-split"></div>
   </section>
 
-  <p class="cycle-notice" id="cycle-notice" hidden></p>
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
   <nav class="tabs" role="tablist" aria-label="Dashboard sections">
@@ -354,6 +351,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         <h2>This pay cycle</h2>
         <p id="cycle-label"></p>
       </div>
+      <p class="cycle-notice" id="cycle-notice" hidden></p>
       <div class="kpis" id="spend-kpis"></div>
       <details class="cycle-edit">
         <summary>Change payday dates</summary>
@@ -436,7 +434,7 @@ const HISTORY_STALE_DAYS = 3;
 const RELOAD_FRESH_MS = 5 * 60000;
 /** The folder of WalletExport.gs. Only its owner can open it. */
 const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1npXyzRNG1e41XoQ6v5wfTq78UT1hn-L_';
-const NEEDED_BUDGETS = ['Overall Budget', 'Food & Groceries'];
+const NEEDED_BUDGETS = ['Food & Groceries'];
 const RANGE_MONTHS = { '3m': 3, '1y': 12, max: null };
 
 function storedNumber(key, fallback) {
@@ -1299,18 +1297,10 @@ function computeFoodGroceries(txs) {
   return { limit, spent, spentToday, daysLeft, perDay };
 }
 
-/** A Money Manager budget by name, and what its categories cost this cycle. Null when there is no such budget. */
-function budgetStatus(txs, name) {
+/** Whether Money Manager has this budget, with an amount and categories. */
+function hasBudget(name) {
   const budget = STATE.budgets.find(b => String(b.name || '').trim().toLowerCase() === name);
-  if (!budget?.categories?.length || !(+budget.amount > 0)) return null;
-  const spent = monthBucket(txs).filter(t => isExpenseTx(t) && budget.categories.includes(t.category))
-    .reduce((s, t) => s + Math.abs(t.amount), 0);
-  return { limit: +budget.amount, spent, left: +budget.amount - spent, categories: budget.categories };
-}
-
-/** The whole month: rent, subscriptions and everyday spending. */
-function leftToSpend(txs) {
-  return budgetStatus(txs, 'overall budget');
+  return !!budget?.categories?.length && +budget.amount > 0;
 }
 
 /**
@@ -1336,7 +1326,7 @@ function peaBuffer() {
 
 /** Where the PEA figure comes from, or why there is none. */
 function peaBufferNote(amount) {
-  if (amount != null) return `Balance logged in your Savings profile, backed up ${ageLabel(STATE.walletUpdatedAt)}`;
+  if (amount != null) return `From your Savings profile, backed up ${ageLabel(STATE.walletUpdatedAt)}`;
   if (!STATE.bufferEntries) return 'Your Savings profile could not be read';
   const last = STATE.bufferEntries.filter(e => e.amount > 0).pop();
   return 'No buffer logged this cycle yet' + (last
@@ -1391,21 +1381,11 @@ function kpiTile({ label, value, tone = '', sub = '', progress = null }) {
 const blur = s => `<span class="blur-val">${s}</span>`;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function renderKpis(txs) {
-  const c = cycleTotals(txs);
+function renderKpis() {
   const g = peaGain();
   const gap = LIVRET_TARGET - STATE.livretA;
-  const month = leftToSpend(txs);
   const pea = peaBuffer();
-  const signed = v => (v < 0 ? '−' : '') + fmt(v);
   document.getElementById('kpis').innerHTML = [
-    kpiTile(month ? {
-      label: 'Left to spend',
-      value: signed(month.left),
-      tone: month.left < 0 ? 'neg' : '',
-      sub: `of ${blur(fmt(month.limit))}, ${plural(c.daysLeft, 'day')} left`,
-      progress: month.spent / month.limit,
-    } : { label: 'Left to spend', value: '—', sub: 'No “Overall Budget” in Money Manager' }),
     kpiTile({ label: 'Expected for the PEA', value: pea == null ? '—' : fmt(pea), sub: peaBufferNote(pea) }),
     kpiTile(g ? {
       label: 'PEA gain',
@@ -1568,7 +1548,7 @@ function dataSources() {
     add('spending', 'Spending', 'ok', age(STATE.walletUpdatedAt), 'Money Manager movements, the same ones as in your Google Sheet, and the PEA buffer from your Savings profile. The age is that of the backup on Drive.');
   }
 
-  const missing = NEEDED_BUDGETS.filter(name => !budgetStatus(STATE.transactions, name.toLowerCase()));
+  const missing = NEEDED_BUDGETS.filter(name => !hasBudget(name.toLowerCase()));
   if (!STATE.budgets.length) {
     addIssue('budgets', 'Budgets', 'err', 'none loaded', `No budgets came from Money Manager. ${backup}`);
   } else if (missing.length) {
@@ -1661,7 +1641,7 @@ function renderAll() {
   recordNwSnapshot();
   renderHero();
   renderCycleNotice();
-  renderKpis(txs);
+  renderKpis();
   renderSpend(txs);
   renderBudgets(txs);
   renderPeaHoldings();
@@ -2080,7 +2060,6 @@ function buildCheckinDossier(txs) {
   const prevExp = prev.filter(isExpenseTx).reduce((s, t) => s + Math.abs(t.amount), 0);
   const prevInc = prevIncome.inc;
   const forPea = peaBuffer();
-  const budgetLeft = leftToSpend(all);
   const hero = computeHeroNwBoost();
   const livretGap = Math.max(0, LIVRET_TARGET - (STATE.livretA || 0));
   const saved = inc - exp;
@@ -2267,7 +2246,7 @@ function buildCheckinDossier(txs) {
     spendCycleLabel: cycle.label,
     spendCycleStart: toISODateLocal(cycle.start),
     spendCycleEnd: toISODateLocal(cycle.end),
-    exp, inc, prevExp, prevInc, forPea, budgetLeft, hero, livretGap,
+    exp, inc, prevExp, prevInc, forPea, hero, livretGap,
     catNow: catNow.slice(0, 14),
     unusualCats,
     topExpenses,
@@ -2366,7 +2345,6 @@ function buildCheckinPrompt(ctx) {
     accounts: ctx.accounts,
     cashflowThisCycle: { income: Math.round(ctx.inc), spend: Math.round(ctx.exp), saved: Math.round(ctx.inc - ctx.exp) },
     cashflowPreviousCycle: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
-    leftToSpendThisCycle: ctx.budgetLeft ? Math.round(ctx.budgetLeft.left) : null,
     // The balance logged now, already net of what was withdrawn. null = not logged yet.
     expectedForPeaAfterCycle: ctx.forPea == null ? null : Math.round(ctx.forPea),
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),

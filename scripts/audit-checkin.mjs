@@ -70,15 +70,6 @@ test('an early December salary counts in the cycle that starts on the 26th', () 
   assert.equal(p.cycleTotals(p.STATE.transactions).inc, 2950);
   assert.equal(p.cycleIncomeDetail(p.STATE.transactions, new Date('2026-12-28')).inc, 3000);
 });
-test('left to spend counts only the categories of its budget', () => {
-  const p = load('2026-12-10T10:00:00');
-  const own = [{ name: 'Overall Budget', amount: 1000, categories: ['Rent', 'Food'] }];
-  const transactions = [tx('12/02/2026, 09:00', -500, 'Rent'), tx('12/03/2026, 09:00', -200, 'Food'), tx('12/04/2026, 09:00', -400, 'Out of budget', 'Coat')];
-  p.applySnapshotData({ transactions, balances, budgets: own });
-  assert.equal(p.leftToSpend(p.STATE.transactions).left, 300);
-  p.STATE.budgets = [];
-  assert.equal(p.leftToSpend([]), null);
-});
 test('the PEA amount is the balance logged this cycle, with nothing taken off', () => {
   const row = (date, delta) => ({ date: date + 'T11:00:00', delta });
   const spent = [tx('12/04/2026, 09:00', -400, 'Out of budget', 'Coat')];
@@ -269,7 +260,7 @@ test('model thoughts are never shown', () => {
 test('source labels tell apart working, old and failed', () => {
   const url = { wallet_export_webapp_url: 'https://example.com/exec' };
   const p = load('2026-12-24T10:00:00+01:00', url);
-  const names = ['Overall Budget', 'Food & Groceries'];
+  const names = ['Food & Groceries', 'Other'];
   const good = {
     transactions: [tx('12/23/2026, 09:00', -10, 'Food')], refreshMeta: { walletUpdatedAt: '2026-12-24T07:00:00Z' },
     budgets: names.map(name => ({ name, amount: 100, categories: ['Food'] })),
