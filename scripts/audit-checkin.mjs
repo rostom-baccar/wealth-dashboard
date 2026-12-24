@@ -164,6 +164,15 @@ test('dates parse as MM/dd local days', () => {
   assert.equal(p.localDayStr('2026-01-01'), '2026-01-01');
   assert.match(read('WalletExport.gs'), /'Europe\/Paris',\s*'MM\/dd\/yyyy/);
 });
+test('chart ticks are evenly spaced calendar dates that fit', () => {
+  const p = load(0);
+  const ticks = (a, b, n) => Array.from(p.timeTicks(+new Date(a + 'T00:00:00'), +new Date(b + 'T00:00:00'), n), t => p.localDayStr(new p.Date(t)));
+  assert.deepEqual(ticks('2026-10-20', '2026-12-24', 6), ['2026-11-01', '2026-11-15', '2026-12-01', '2026-12-15']);
+  assert.deepEqual(ticks('2025-12-24', '2026-12-24', 6), ['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01', '2026-09-01', '2026-11-01']);
+  assert.deepEqual(ticks('2020-06-01', '2026-12-24', 4), ['2022-01-01', '2024-01-01', '2026-01-01']);
+  assert.deepEqual(ticks('2026-12-20', '2026-12-24', 6), ['2026-12-20', '2026-12-24']);
+});
+test('amounts keep a readable thousands space', () => assert.equal(load(0).fmt(12650), '€12\u00a0650'));
 test('projection uses the chosen yearly rate', () => {
   const p = load(0);
   p.STATE.pea = 1000;
