@@ -238,7 +238,9 @@ test('amounts keep a readable thousands space', () => assert.equal(load(0).fmt(1
 test('projection uses the chosen yearly rate', () => {
   const p = load(0);
   p.STATE.pea = 1000;
-  assert.equal(Math.round(p.projectWealth(1, 0.1, 0)[1].nw), 1100);
+  assert.equal(Math.round(p.projectWealth(1, 10, 0)[1].nw), 1100);
+  p.STATE.livretA = 1000;
+  assert.equal(p.projectWealth(2, 0, 100)[2].nw.toFixed(2), (1000 + 2400 + 1000 * 1.017 ** 2).toFixed(2));
 });
 test('savings per month count deposits, not transfers between accounts, gains or interest', () => {
   const p = load('2026-03-10T10:00:00');
@@ -258,6 +260,62 @@ test('savings per month count deposits, not transfers between accounts, gains or
   assert.equal(p.monthlySavings().pop().partial, true, 'February stays open until the bank is read in March');
   p.STATE.livretDaily = [];
   assert.equal(p.savingsSummary('1y').average, null);
+});
+/** 2027 starts at 21 000: PEA 12 000, Livret A 8 000, PEE 1 000. */
+const inYear = (now, { pea, livretA, deposits = [], movements = [] }, storage) => {
+  const p = load(now, storage);
+  p.applyBalancesPayload({
+    ...balances, pea, livretA, updatedAt: now, balanceDate: now,
+    nwHistory: [{ date: '2026-12-30', nw: 20900 }, { date: '2026-12-31', nw: 21000 }, { date: '2027-01-01', nw: 21050 }],
+    peaContributions: [...balances.peaContributions, ...deposits.map(([date, amount]) => ({ date, amount }))],
+    livretDaily: [{ date: '2026-11-20', balance: 7900 }, { date: '2026-12-22', balance: 8000 }, ...movements.map(([date, balance]) => ({ date, balance }))],
+  });
+  return p.yearTarget();
+};
+test('before the year starts, the target builds on today with the default plan', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applyBalancesPayload(balances);
+  const t = p.yearTarget();
+  assert.equal(t.year, 2027);
+  assert.equal(t.started, false);
+  // 12 deposits of 750 at the end of each month, 10% a year.
+  const grown = 12000 * 1.1 + 750 * 0.1 / (1.1 ** (1 / 12) - 1);
+  assert.equal(t.goal.toFixed(2), (grown + 8200 * 1.017 + 1000).toFixed(2));
+  assert.equal(t.goal.toFixed(2), p.projectWealth(1, 10, 750)[1].nw.toFixed(2), 'same as the projection');
+  const q = load('2026-12-24T10:00:00', { dashboard_target_monthly: '1000', dashboard_target_rate: '0' });
+  q.applyBalancesPayload(balances);
+  assert.equal(Math.round(q.yearTarget().goal), Math.round(21200 + 12000 + 8200 * 0.017));
+});
+test('during the year the target stays put, and savings and market are measured apart', () => {
+  const january = inYear('2027-01-20T10:00:00', { pea: 12000, livretA: 8000 });
+  assert.equal(january.started, true);
+  assert.equal(january.startNw, 21000);
+  assert.equal(january.due.saved, 0, 'the running month is not late');
+  assert.equal(january.saved, 0);
+  assert(january.gap < 0 && january.gap > -120, 'only the market part is due');
+
+  const deposits = [['2027-01-28', 750], ['2027-02-25', 600]];
+  const march = inYear('2027-03-20T10:00:00', { pea: 13850, livretA: 8000, deposits });
+  assert.equal(march.goal, january.goal);
+  assert.equal(march.saved, 1350);
+  assert.equal(march.due.saved, 1500);
+  assert.equal(march.growth, 500);
+  assert.equal(march.gap.toFixed(6), (march.saved - march.due.saved + march.growth - march.due.growth).toFixed(6));
+
+  const paid = inYear('2027-03-29T10:00:00', { pea: 14850, livretA: 8000, deposits: [...deposits, ['2027-03-28', 1000]] });
+  assert.equal(paid.due.saved, 2250, 'only the planned amount counts for this month, the rest is ahead');
+  assert.equal(paid.saved - paid.due.saved, 100);
+  const withdrawn = inYear('2027-01-20T10:00:00', { pea: 12000, livretA: 7500, movements: [['2027-01-15', 7500]] });
+  assert.equal(withdrawn.saved - withdrawn.due.saved, -500);
+});
+test('the target waits for a balance of the new year, and rolls over', () => {
+  const p = load('2027-01-02T10:00:00');
+  p.applyBalancesPayload({ ...balances, updatedAt: '2026-12-31T08:00:00Z' });
+  assert.equal(p.yearTarget().started, false);
+  assert.equal(inYear('2028-01-03T10:00:00', { pea: 22000, livretA: 8000 }).year, 2028);
+  const none = load('2027-02-02T10:00:00');
+  none.applyBalancesPayload({ ...balances, updatedAt: '2027-02-02T08:00:00Z', peaContributions: [], livretHistory: [] });
+  assert.equal(none.yearTarget(), null, 'no balance from before the year');
 });
 test('check-in covers surplus, memos and the PEA split', () => {
   const p = load('2026-12-24T10:00:00', {
