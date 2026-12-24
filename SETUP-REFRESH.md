@@ -20,7 +20,7 @@ The **Refresh** button rebuilds **spend + staging + Finary** from Drive via Apps
 4. Merges Drive `finary-balances.json` for **PEA / Livret / allocation**, then overlays staging so Finary cannot wipe LDDS.
 5. Returns the full snapshot → dashboard replaces live state (no stale localStorage leftover).
 
-Status pills after Refresh show ages for Spend / Staging / Finary.
+The top bar shows how old the balances and the spending are.
 
 ## Finary freshness
 
@@ -30,7 +30,7 @@ Workflow:
 1. Ask Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
 2. Click **Refresh** on the dashboard so Apps Script merges the new file.
 
-If the Finary pill says **stale** (>36h), balances are still shown but need a Cursor sync first.
+The dashboard warns when Finary balances are over 36 hours old or spending is over 3 days old.
 
 ## Cursor sync path (vault / full rebuild)
 
