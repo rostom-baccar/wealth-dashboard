@@ -351,11 +351,12 @@ function writeJsonSnapshot(rows, budgets, savings) {
   };
 
   const json = JSON.stringify(snapshot);
+  // Unencrypted transactions: only the owner may open this file. Refresh does not need it
+  // shared, because the web app runs as the owner and returns the content itself.
+  stopSharingSnapshots_(folder.getOwner().getEmail());
   const file = upsertJsonFile_(folder, JSON_FILE_NAME, json);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
   Logger.log('JSON snapshot written: ' + file.getId());
-  Logger.log('Snapshot URL: https://drive.google.com/uc?export=download&id=' + file.getId());
 
   try {
     const ss = SpreadsheetApp.openById(SHEET_ID);
@@ -363,9 +364,25 @@ function writeJsonSnapshot(rows, budgets, savings) {
     if (!metaSheet) metaSheet = ss.insertSheet('_meta');
     metaSheet.getRange('A1').setValue(file.getId());
     metaSheet.getRange('B1').setValue(new Date().toISOString());
-    metaSheet.getRange('A1').setNote('wallet-snapshot.json Drive file ID — stable; dashboard stores this once');
+    metaSheet.getRange('A1').setNote('wallet-snapshot.json Drive file ID (private to the owner)');
   } catch(e) {
     Logger.log('Could not write meta sheet: ' + e.message);
+  }
+}
+
+/**
+ * Remove "anyone with the link" from every wallet-snapshot.json the owner has, wherever
+ * it is in Drive. Earlier versions of this script shared the file on each export.
+ */
+function stopSharingSnapshots_(ownerEmail) {
+  const files = DriveApp.getFilesByName(JSON_FILE_NAME);
+  while (files.hasNext()) {
+    const f = files.next();
+    const owner = f.getOwner();
+    if (!owner || owner.getEmail() !== ownerEmail) continue;
+    if (f.getSharingAccess() === DriveApp.Access.PRIVATE) continue;
+    f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW);
+    Logger.log('Stopped link sharing on ' + JSON_FILE_NAME + ' ' + f.getId());
   }
 }
 

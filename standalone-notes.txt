@@ -1,6 +1,6 @@
 STANDALONE ARCHITECTURE:
-- wallet-snapshot.json: publicly shared Drive file, fetched via
-  https://drive.google.com/uc?export=download&id=FILE_ID
+- wallet-snapshot.json: private Drive file (unencrypted, never share it).
+  Refresh gets its content through the Apps Script web app
 - Finary: no public unauthenticated API — we'll use localStorage to
   store manually entered PEA/Livret A values that can be updated via
   the dashboard's own "Update balances" form
