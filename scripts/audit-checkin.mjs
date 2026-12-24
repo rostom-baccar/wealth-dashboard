@@ -240,6 +240,25 @@ test('projection uses the chosen yearly rate', () => {
   p.STATE.pea = 1000;
   assert.equal(Math.round(p.projectWealth(1, 0.1, 0)[1].nw), 1100);
 });
+test('savings per month count deposits, not transfers between accounts, gains or interest', () => {
+  const p = load('2026-03-10T10:00:00');
+  p.applyBalancesPayload({
+    ...balances, livretA: 4800, updatedAt: '2026-03-10T07:00:00Z', balanceDate: '2026-03-09T18:00:00Z',
+    peaContributions: [{ date: '2026-01-28', amount: 500 }, { date: '2026-02-25', amount: 3000 }],
+    livretDaily: [
+      { date: '2025-11-20', balance: 7000 }, { date: '2025-12-31', balance: 7300, interest: 200 },
+      { date: '2026-01-05', balance: 7000 }, { date: '2026-02-25', balance: 4500 },
+    ],
+  });
+  const months = p.monthlySavings();
+  assert.equal(months.map(m => `${p.toISODateLocal(new p.Date(m.at)).slice(0, 7)} ${m.total}${m.partial ? ' partial' : ''}`).join(', '),
+    '2025-12 100, 2026-01 200, 2026-02 500, 2026-03 300 partial');
+  assert.equal(Math.round(p.savingsSummary('1y').average), 267);
+  p.STATE.bankSyncedAt = '2026-02-28T18:00:00Z';
+  assert.equal(p.monthlySavings().pop().partial, true, 'February stays open until the bank is read in March');
+  p.STATE.livretDaily = [];
+  assert.equal(p.savingsSummary('1y').average, null);
+});
 test('check-in covers surplus, memos and the PEA split', () => {
   const p = load('2026-12-24T10:00:00', {
     dashboard_nw_log: JSON.stringify([{ at: +new Date('2026-11-20T00:00:00'), nw: 20000, pea: 11000, livret: 8000 }]),

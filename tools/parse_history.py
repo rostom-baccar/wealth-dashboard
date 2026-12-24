@@ -40,8 +40,18 @@ def parse_amt(s: str) -> float:
     return float(s)
 
 
+def is_interest(label: str) -> bool:
+    """The yearly interest line, credited on 31 December."""
+    return bool(re.search(r"\bINT[EÉ]R[EÊ]TS\b", label.upper()))
+
+
+def livret_day(day: str, balance: float, interest: dict) -> dict:
+    """`interest` is the part of the day's change paid by the bank, so that it is not counted as savings."""
+    return {"date": day, "balance": balance, **({"interest": interest[day]} if day in interest else {})}
+
+
 def parse_livret_a(path: Path) -> dict:
-    """Closing balance of each statement, and the balance after every movement.
+    """Closing balance of each statement, and the balance after every movement: {date, balance, interest?}.
 
     Amounts are credits or debits depending on their column, so this reads the page layout.
     A statement repeats its period on each page. Every statement must add up to its closing balance.
@@ -51,6 +61,7 @@ def parse_livret_a(path: Path) -> dict:
         lines += (page.extract_text(extraction_mode="layout") or "").split("\n")
 
     periods, daily = [], []
+    interest: dict = {}
     start = end = opening = None
     balance = 0.0
     credit_col = None
@@ -87,6 +98,8 @@ def parse_livret_a(path: Path) -> dict:
             moved = min(dates, key=lambda d: max((start - d).days, (d - end).days, 0))
             balance = round(balance + (value if amt.end(1) > credit_col else -value), 2)
             moves.append({"date": moved.isoformat(), "balance": balance})
+            if is_interest(line):
+                interest[moved.isoformat()] = value
 
     # Keep the last balance of each day.
     by_day = {d["date"]: d["balance"] for d in daily}
@@ -94,7 +107,7 @@ def parse_livret_a(path: Path) -> dict:
         "account": "livretA",
         "source": path.name,
         "periods": periods,
-        "daily": [{"date": d, "balance": b} for d, b in sorted(by_day.items())],
+        "daily": [livret_day(d, b, interest) for d, b in sorted(by_day.items())],
         "latestBalanceFromPdf": periods[-1]["balance"] if periods else None,
         "firstPeriod": periods[0]["from"] if periods else None,
         "lastPeriod": periods[-1]["to"] if periods else None,
@@ -210,7 +223,7 @@ MONTHS = ["janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept"
 
 
 def parse_livret_page(path: Path) -> dict:
-    """Operations on LCL's Livret A web page: {"balance", "operations": [{date, amount}]}, newest first."""
+    """Operations on LCL's Livret A web page: {"balance", "operations": [{date, label, amount}]}, newest first."""
     page = PageText()
     page.feed(path.read_text(encoding="utf-8"))
     text = "\n".join(page.lines)
@@ -222,14 +235,14 @@ def parse_livret_page(path: Path) -> dict:
         raise ValueError(f"{path.name}: the Livret A is not the account shown")
     month_before, year = int(seen.group(1)), int(seen.group(2))
     operations = []
-    for day, name, amount in re.findall(
-        r"^(\d{1,2})\n(" + "|".join(MONTHS) + r")\.?\n[^\n]+\n(-?[\d ]+,\d{2}) €$", text, re.M
+    for day, name, label, amount in re.findall(
+        r"^(\d{1,2})\n(" + "|".join(MONTHS) + r")\.?\n([^\n]+)\n(-?[\d ]+,\d{2}) €$", text, re.M
     ):
         month = MONTHS.index(name) + 1
         # The list runs backwards, so a later month means the year before.
         year -= month > month_before
         month_before = month
-        operations.append({"date": date(year, month, int(day)).isoformat(), "amount": parse_amt(amount)})
+        operations.append({"date": date(year, month, int(day)).isoformat(), "label": label, "amount": parse_amt(amount)})
     return {"balance": parse_amt(top.group(1)), "operations": operations}
 
 
@@ -239,12 +252,13 @@ def extend_livret(livret: dict, page: dict) -> None:
     newer = [op for op in page["operations"] if op["date"] > last["date"]]
     balance = last["balance"]
     days: dict = {}
+    interest = {op["date"]: op["amount"] for op in newer if is_interest(op["label"])}
     for op in reversed(newer):
         balance = round(balance + op["amount"], 2)
         days[op["date"]] = balance
     if balance != page["balance"]:
         raise ValueError(f"Livret A: operations lead to {balance}, the page shows {page['balance']}")
-    livret["daily"] += [{"date": d, "balance": b} for d, b in days.items()]
+    livret["daily"] += [livret_day(d, b, interest) for d, b in days.items()]
 
 
 def parse_pea_quotes(path: Path) -> list[dict]:

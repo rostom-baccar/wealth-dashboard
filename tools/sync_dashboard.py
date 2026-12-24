@@ -364,6 +364,11 @@ def enrich_balances(balances: dict, history: dict | None) -> dict:
             if p.get("balance") is not None
         ]
 
+    if liv.get("daily"):
+        # Every Livret A movement, for the savings chart. The daily sync adds the days after the PDFs.
+        last = liv["daily"][-1]["date"]
+        b["livretDaily"] = liv["daily"] + [d for d in b.get("livretDaily") or [] if d["date"] > last]
+
     b["nwHistory"] = merge_net_worth(b.get("nwHistory") or [], history.get("netWorth") or [])
 
     trades = ((history.get("pea") or {}).get("trades") or {}).get("trades")

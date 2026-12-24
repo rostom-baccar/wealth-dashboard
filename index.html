@@ -174,9 +174,12 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .seg button.on{background:var(--raised);color:var(--text)}
 .chart-wrap{position:relative;height:340px;width:100%;margin-bottom:10px}
 .note{font-size:13px;color:var(--muted)}
+.savings-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:14px;color:var(--muted)}
+.savings-head[hidden]{display:none}
+.savings-head strong{font-family:var(--serif);font-size:30px;font-weight:400;letter-spacing:-0.02em;line-height:1.2;color:var(--text)}
 .page-version{padding:24px 0}
 .muted{color:var(--muted)}
-.seg[hidden],.proj-controls[hidden]{display:none}
+.seg[hidden],.proj-controls[hidden],.chart-wrap[hidden]{display:none}
 .proj-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 36px;margin:0 0 20px}
 .proj-slider{display:flex;flex-direction:column;gap:8px}
 .proj-slider span{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
@@ -329,6 +332,18 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
       <div class="chart-wrap"><canvas id="wealthChart" role="img" aria-label="Net worth chart"></canvas></div>
       <p class="note" id="wealth-note"></p>
     </div>
+    <div class="block">
+      <div class="section-head">
+        <h2>Saved per month</h2>
+        <div class="seg" role="group" aria-label="Savings range">
+          <button type="button" data-savings-range="1y" onclick="setSavingsRange('1y')">1Y</button>
+          <button type="button" data-savings-range="max" onclick="setSavingsRange('max')">Max</button>
+        </div>
+      </div>
+      <p class="savings-head" id="savings-head"></p>
+      <div class="chart-wrap" id="savings-wrap"><canvas id="savingsChart" role="img" aria-label="Money saved per month"></canvas></div>
+      <p class="note" id="savings-note"></p>
+    </div>
     <div class="two-col">
       <div class="block">
         <div class="section-head"><h2>PEA holdings</h2></div>
@@ -455,7 +470,9 @@ let wealthRange = storedChoice('dashboard_wealth_range', Object.keys(RANGE_MONTH
 let projMonthly = storedNumber('dashboard_proj_monthly', null);
 let projYears = storedNumber('dashboard_proj_years', 10);
 let projRate = storedNumber('dashboard_proj_rate', 7);
+let savingsRange = storedChoice('dashboard_savings_range', ['1y', 'max'], '1y');
 let wealthChart = null;
+let savingsChart = null;
 /** The latest Refresh of this visit: idle, loading, ok or failed. */
 let live = { state: 'idle' };
 /** Which source is explained under the labels: a source id, 'issues' or null. */
@@ -465,7 +482,7 @@ function emptyState() {
   return {
     pea: 0, livretA: 0, pee: 0, checking: null, boursoLdds: null, bufferEntries: null,
     monthlyNetIncome: 0, peaMonthly: 0, peaMonthsActive: 0, peaStartedAt: null,
-    monthlyCostBasis: 0, peaAlloc: [], peaContributions: [], livretHistory: [],
+    monthlyCostBasis: 0, peaAlloc: [], peaContributions: [], livretHistory: [], livretDaily: [],
     peaSharesCost: 0, nwHistory: [],
     budgets: [], transactions: [],
     balanceDate: null, bankSyncedAt: null, finaryMissing: false, lastSnapshotSync: null, walletUpdatedAt: null,
@@ -587,6 +604,7 @@ function destroyChart() {
 
 function unmountDashboard() {
   destroyChart();
+  if (savingsChart) { savingsChart.destroy(); savingsChart = null; }
   const mount = document.getElementById('app-mount');
   if (mount) mount.innerHTML = '';
 }
@@ -702,6 +720,7 @@ function persistBalancesState() {
       peaAlloc: STATE.peaAlloc,
       peaContributions: STATE.peaContributions,
       livretHistory: STATE.livretHistory,
+      livretDaily: STATE.livretDaily,
       budgets: STATE.budgets,
       date: STATE.balanceDate,
       balanceDate: STATE.bankSyncedAt,
@@ -755,6 +774,7 @@ function applyBalancesPayload(b) {
   const deposited = peaContributionEvents().reduce((s, c) => s + c.amount, 0);
   if (deposited > 0) STATE.monthlyCostBasis = deposited;
   if (Array.isArray(b.livretHistory)) STATE.livretHistory = b.livretHistory;
+  if (Array.isArray(b.livretDaily)) STATE.livretDaily = b.livretDaily;
   if (Array.isArray(b.budgets) && b.budgets.length) STATE.budgets = b.budgets;
   // Without balances in it, a payload says nothing about the age of the ones already shown.
   if (b.pea != null) {
@@ -900,6 +920,44 @@ function finaryNwHistory() {
     .map(p => ({ date: parseISODateLocal(p.date), nw: +p.nw, statement: p.src === 'statement' }))
     .filter(p => p.date && p.nw >= 0)
     .sort((a, b) => a.date - b.date);
+}
+
+/**
+ * Money put aside per calendar month: PEA deposits plus what went into the Livret A, minus what came out.
+ * Market gains and Livret A interest are not savings, so they are left out. Moving money from the Livret A
+ * to the PEA cancels out. `livretDaily` is [{ date, balance, interest? }], one entry per day with a movement;
+ * `interest` is the part of that day's change that the bank paid.
+ * The last month is still running (`partial`): it ends when the bank has been read in a later month.
+ */
+function monthlySavings() {
+  const days = (STATE.livretDaily || [])
+    .map(d => ({ date: parseISODateLocal(d.date), balance: +d.balance, interest: +d.interest || 0 }))
+    .filter(d => d.date && isFinite(d.balance))
+    .sort((a, b) => a.date - b.date);
+  if (!days.length) return [];
+  const last = days[days.length - 1];
+  const read = new Date(STATE.bankSyncedAt || STATE.balanceDate || Date.now());
+  const until = read > last.date ? read : last.date;
+  if (until > last.date) days.push({ date: until, balance: STATE.livretA, interest: 0 });
+
+  // The first balance was saved before the records start, so the first month is incomplete.
+  const months = new Map();
+  const key = d => d.getFullYear() * 12 + d.getMonth();
+  for (let k = key(days[0].date) + 1; k <= key(until); k++) {
+    months.set(k, { at: +new Date(Math.floor(k / 12), k % 12, 1), pea: 0, livret: 0, partial: k === key(until) });
+  }
+  const add = (date, account, amount) => { const m = months.get(key(date)); if (m) m[account] += amount; };
+  days.slice(1).forEach((d, i) => add(d.date, 'livret', d.balance - days[i].balance - d.interest));
+  peaContributionEvents().forEach(c => add(c.date, 'pea', c.amount));
+  return [...months.values()].map(m => ({ ...m, total: m.pea + m.livret }));
+}
+
+/** The months to show, and the average over the full ones: the last 12, or all of them. */
+function savingsSummary(range) {
+  const all = monthlySavings();
+  const full = all.filter(m => !m.partial).slice(range === 'max' ? 0 : -12);
+  const total = full.reduce((s, m) => s + m.total, 0);
+  return { full, months: full.concat(all.filter(m => m.partial)), total, average: full.length ? total / full.length : null };
 }
 
 /** PEA gain as Finary shows it: holdings against what their shares cost. Cash is left out. */
@@ -1659,7 +1717,7 @@ function setTab(id) {
   });
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + id));
   // Chart.js needs a visible canvas to size itself.
-  if (id === 'overview') drawWealthChart();
+  if (id === 'overview') { drawWealthChart(); drawSavingsChart(); }
 }
 
 /* ── Wealth chart ── */
@@ -1752,6 +1810,26 @@ const crosshairPlugin = {
 
 function cssColor(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
+function chartFont() { return { family: cssColor('--font'), size: 12 }; }
+
+function tooltipStyle() {
+  return {
+    displayColors: false,
+    backgroundColor: cssColor('--raised'),
+    borderColor: cssColor('--line-strong'),
+    borderWidth: 1,
+    cornerRadius: 8,
+    caretSize: 0,
+    caretPadding: 12,
+    padding: { x: 12, y: 9 },
+    titleColor: cssColor('--muted'),
+    titleFont: { ...chartFont(), weight: 400 },
+    titleMarginBottom: 3,
+    bodyColor: cssColor('--text'),
+    bodyFont: { family: cssColor('--font'), size: 15, weight: 600 },
+  };
+}
+
 function drawWealthChart() {
   const canvas = document.getElementById('wealthChart');
   if (!canvas) return;
@@ -1796,7 +1874,7 @@ function drawWealthChart() {
   };
   const brass = cssColor('--brass');
   const muted = cssColor('--muted');
-  const font = { family: cssColor('--font'), size: 12 };
+  const font = chartFont();
   wealthChart = new Chart(canvas.getContext('2d'), {
     type: 'line',
     data: {
@@ -1838,19 +1916,7 @@ function drawWealthChart() {
       plugins: {
         legend: { display: false },
         tooltip: {
-          displayColors: false,
-          backgroundColor: cssColor('--raised'),
-          borderColor: cssColor('--line-strong'),
-          borderWidth: 1,
-          cornerRadius: 8,
-          caretSize: 0,
-          caretPadding: 12,
-          padding: { x: 12, y: 9 },
-          titleColor: muted,
-          titleFont: { ...font, weight: 400 },
-          titleMarginBottom: 3,
-          bodyColor: cssColor('--text'),
-          bodyFont: { family: font.family, size: 15, weight: 600 },
+          ...tooltipStyle(),
           callbacks: {
             title: items => (items.length ? dateLabel(items[0].parsed.x, { day: 'numeric', month: 'short', year: 'numeric' }) : ''),
             label: c => fmtAxis(c.parsed.y) + (c.raw.real ? '' : ' (estimated)'),
@@ -1875,6 +1941,128 @@ function drawWealthChart() {
         y: {
           ticks: { callback: v => fmtAxis(v), color: muted, font, maxTicksLimit: 6, padding: 10 },
           grid: { color: cssColor('--line'), drawTicks: false },
+          border: { display: false },
+        },
+      },
+    },
+  });
+}
+
+/* ── Savings chart ── */
+
+function setSavingsRange(range) {
+  savingsRange = range;
+  localStorage.setItem('dashboard_savings_range', range);
+  drawSavingsChart();
+}
+
+/** The average, as a dashed line across the whole chart. Its value sits in the right margin, clear of the bars. */
+function averageLinePlugin(average) {
+  return {
+    id: 'averageLine',
+    afterDatasetsDraw({ ctx, chartArea, scales }) {
+      const y = scales.y.getPixelForValue(average);
+      ctx.save();
+      ctx.strokeStyle = cssColor('--text');
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y);
+      ctx.lineTo(chartArea.right, y);
+      ctx.stroke();
+      ctx.font = `600 12px ${cssColor('--font')}`;
+      ctx.fillStyle = cssColor('--text');
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Avg', chartArea.right + 6, y - 8);
+      ctx.fillText(fmtAxis(average), chartArea.right + 6, y + 8);
+      ctx.restore();
+    },
+  };
+}
+
+function drawSavingsChart() {
+  const canvas = document.getElementById('savingsChart');
+  if (!canvas) return;
+  if (savingsChart) { savingsChart.destroy(); savingsChart = null; }
+  document.querySelectorAll('[data-savings-range]').forEach(b => b.classList.toggle('on', b.dataset.savingsRange === savingsRange));
+  const { full, months, total, average } = savingsSummary(savingsRange);
+  const head = document.getElementById('savings-head');
+  const note = document.getElementById('savings-note');
+  const missing = average == null;
+  head.hidden = missing;
+  document.getElementById('savings-wrap').hidden = missing;
+  if (missing) { note.textContent = 'No Livret A movements loaded yet. Press Refresh to load them.'; return; }
+
+  const monthName = (at, month = 'short') => new Date(at).toLocaleDateString('en-GB', { month, year: 'numeric' });
+  head.innerHTML = `<strong class="blur-val">${fmtSigned(average)}</strong> a month on average. ` +
+    `<span>${blur(fmtSigned(total))} over ${plural(full.length, 'month')}, ${monthName(full[0].at)} to ${monthName(full[full.length - 1].at)}.</span>`;
+  const running = months.find(m => m.partial);
+  note.innerHTML = 'Money added to your PEA and Livret A, minus withdrawals. Market gains and interest are not counted.' +
+    (running ? ` ${monthName(running.at, 'long')} so far: ${blur(fmtSigned(running.total))}, not in the average yet.` : '');
+  if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
+
+  const muted = cssColor('--muted');
+  const brass = cssColor('--brass');
+  const color = m => (m.total < 0 ? cssColor('--bad') : brass);
+  savingsChart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: months.map(m => m.at),
+      datasets: [{
+        label: 'Saved',
+        data: months.map(m => Math.round(m.total)),
+        // The running month is an outline: it is not final.
+        backgroundColor: months.map(m => (m.partial ? 'transparent' : color(m))),
+        borderColor: months.map(color),
+        hoverBackgroundColor: months.map(m => cssColor(m.partial ? '--raised' : '--text')),
+        borderWidth: months.map(m => (m.partial ? 1.5 : 0)),
+        borderRadius: months.length > 24 ? 1 : 4,
+        categoryPercentage: 0.9,
+        barPercentage: 0.8,
+        maxBarThickness: 44,
+      }],
+    },
+    plugins: [averageLinePlugin(average)],
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      layout: { padding: { top: 8, right: 52 } },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          ...tooltipStyle(),
+          footerColor: muted,
+          footerFont: { ...chartFont(), weight: 400 },
+          callbacks: {
+            title: items => (items.length ? monthName(months[items[0].dataIndex].at, 'long') : ''),
+            label: c => fmtAxis(c.parsed.y) + (months[c.dataIndex].partial ? ' so far' : ''),
+            footer: items => {
+              if (!items.length || anonMode) return '';
+              const m = months[items[0].dataIndex];
+              const part = v => (Math.round(v) ? fmtDelta(v, null) : fmt(0));
+              return [`PEA ${part(m.pea)}`, `Livret A ${part(m.livret)}`];
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { display: false },
+          ticks: {
+            color: muted, font: chartFont(), maxRotation: 0, autoSkipPadding: 14, padding: 6,
+            callback: (_, i) => {
+              const d = new Date(months[i].at);
+              if (months.length > 24) return d.getMonth() === 0 ? String(d.getFullYear()) : null;
+              return d.toLocaleDateString('en-GB', i === 0 || d.getMonth() === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' });
+            },
+          },
+        },
+        y: {
+          ticks: { callback: v => fmtAxis(v), color: muted, font: chartFont(), maxTicksLimit: 6, padding: 10 },
+          grid: { color: c => cssColor(c.tick.value === 0 ? '--line-strong' : '--line'), drawTicks: false },
           border: { display: false },
         },
       },
@@ -2532,7 +2720,7 @@ async function checkPageVersion() {
   });
   checkPageVersion();
   // Canvas text does not update by itself when the web font arrives.
-  document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') drawWealthChart(); });
+  document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') { drawWealthChart(); drawSavingsChart(); } });
   const pass = localStorage.getItem(LS_VAULT_PASS);
   if (!pass) { showUnlockModal(); return; }
   try {
