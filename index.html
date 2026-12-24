@@ -637,6 +637,8 @@ async function openVault(passphrase) {
   setLockedUI(false);
   renderAll();
   hydrateCheckin();
+  // The vault is an old copy, so load the latest behind it. Not awaited: the saved numbers stay usable meanwhile.
+  if (getExportWebAppUrl()) refreshAll();
 }
 
 function showUnlockModal(errMsg) {

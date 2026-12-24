@@ -14,6 +14,8 @@ The **Refresh** button rebuilds **spend + staging + Finary** from Drive via Apps
 
 The `/exec` URL works like a password: anyone who has it gets the full unencrypted snapshot, without the vault passphrase. Keep it only in the dashboard's Settings, and never commit it. To replace it, create a **new deployment**, archive the old one, and paste the new URL in Settings.
 
+The dashboard also refreshes by itself each time it is opened or unlocked, once the URL is set.
+
 ## What Refresh does (one click)
 
 1. Calls the web app with `full=1&fresh=1` (JSONP, cache-busted).
@@ -39,7 +41,7 @@ Green = working, yellow = loaded but old or incomplete, red = did not load. Clic
 
 | Label | Yellow when | Red when |
 |-------|-------------|----------|
-| Google Drive | not refreshed in this visit | no URL in Settings, or the last Refresh failed |
+| Google Drive | the Refresh is still running | no URL in Settings, or the last Refresh failed |
 | Finary | balances over 36 hours old | no balances in the data |
 | Banks to Finary | a bank last reached over 3 days ago | |
 | Spending | Money Manager backup over 3 days old | no movements, or the backup is unreadable |
