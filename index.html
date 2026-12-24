@@ -838,11 +838,14 @@ function livretWithdrawals() {
   return out.reverse();
 }
 
-/** Finary's own daily net worth, written by the sync: [{ date: 'YYYY-MM-DD', nw }]. */
+/**
+ * Recorded net worth: [{ date: 'YYYY-MM-DD', nw, src? }]. The sync writes Finary's daily figures.
+ * Older points have src 'statement': tools/parse_history.py builds them from the bank statements.
+ */
 function finaryNwHistory() {
   return (STATE.nwHistory || [])
-    .map(p => ({ date: parseISODateLocal(p.date), nw: +p.nw }))
-    .filter(p => p.date && p.nw > 0)
+    .map(p => ({ date: parseISODateLocal(p.date), nw: +p.nw, statement: p.src === 'statement' }))
+    .filter(p => p.date && p.nw >= 0)
     .sort((a, b) => a.date - b.date);
 }
 
@@ -856,9 +859,10 @@ function peaGain() {
 }
 
 /**
- * Net worth by day. Real points come from Finary's history, then this browser's log, then today's
- * balances. Earlier days are estimates (`real: false`): PEA = deposits so far × today's multiple, plus Livret A between
- * its known balances, and today's PEE and cash.
+ * Net worth by day. Real points come from the statements, Finary's history, then this browser's log, then
+ * today's balances. `gap` marks the first point after the statements end: nothing was recorded in between.
+ * Days before the first recorded one are estimates (`real: false`): PEA = deposits so far × today's multiple,
+ * plus Livret A between its known balances, and today's PEE and cash.
  */
 function wealthHistorySeries() {
   const byDay = new Map();
@@ -870,7 +874,10 @@ function wealthHistorySeries() {
   peaContributionEvents().forEach(c => { on(c.date).deposit += c.amount; });
   livretStatements().forEach(p => { on(p.date).livret = p.balance; });
   const finary = finaryNwHistory();
-  finary.forEach(p => { Object.assign(on(p.date), { nw: p.nw, real: true }); });
+  finary.forEach((p, i) => {
+    Object.assign(on(p.date), { nw: p.nw, real: true, statement: p.statement, gap: !p.statement && !!finary[i - 1]?.statement });
+  });
+  const recordedFrom = finary.length ? +finary[0].date : Infinity;
   const finaryEnd = finary.length ? +finary[finary.length - 1].date : -Infinity;
   readNwLog().filter(e => e.at > finaryEnd).forEach(e => {
     Object.assign(on(e.at), { nw: e.nw, real: true }, e.pea > 0 && { pea: e.pea }, e.livret > 0 && { livret: e.livret });
@@ -893,8 +900,22 @@ function wealthHistorySeries() {
     funded += d.deposit;
     if (d.pea != null) { pea = d.pea; seenRealPea = true; }
     else if (d.deposit) pea = seenRealPea ? pea + d.deposit : funded * multiple;
-    return { at: d.at, nw: d.nw != null ? d.nw : pea + livretAt(d.at) + other, pea, peaReal: seenRealPea, real: d.real };
-  }).filter(p => p.nw > 0);
+    return { at: d.at, nw: d.nw != null ? d.nw : pea + livretAt(d.at) + other, pea, peaReal: seenRealPea, real: d.real, statement: !!d.statement, gap: !!d.gap };
+  }).filter(p => p.real || (p.nw > 0 && p.at < recordedFrom));
+}
+
+/** What the lines on the history chart are based on, for the points in view. */
+function historyNote(points) {
+  const day = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const notes = [];
+  if (points.some(p => !p.real)) notes.push('Dashed: estimated from your deposits and Livret A statements. Solid: recorded balances.');
+  const lastStatement = points.filter(p => p.statement).pop();
+  if (lastStatement) {
+    notes.push(`Up to ${day(lastStatement.x)}: from your Livret A, PEA and PEE statements, with PEA shares at the prices of your own trades.`);
+  }
+  const gap = points.find(p => p.gap);
+  if (gap && lastStatement) notes.push(`Dashed: no balance recorded until ${day(gap.x)}.`);
+  return notes.join(' ');
 }
 
 const VS_MODES = {
@@ -909,7 +930,7 @@ function heroCompareBaseline(mode) {
   const target = Date.now() - days * DAY_MS;
   const newest = Date.now() - days * 0.35 * DAY_MS;
   const best = wealthHistorySeries()
-    .filter(p => p.real && p.at <= newest)
+    .filter(p => p.real && p.nw > 0 && p.at <= newest)
     .sort((a, b) => Math.abs(a.at - target) - Math.abs(b.at - target))[0];
   if (!best) return null;
   const when = new Date(best.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -1522,14 +1543,13 @@ function drawWealthChart() {
     note.innerHTML = `About ${blur(fmt(points[points.length - 1].y))} in ${points[points.length - 1].x}, before tax. ` +
       `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged.`;
   } else {
-    const all = wealthHistorySeries().map(p => ({ x: p.at, y: Math.round(p.nw), real: p.real }));
+    const all = wealthHistorySeries().map(p => ({ x: p.at, y: Math.round(p.nw), real: p.real, statement: p.statement, gap: p.gap }));
     const cut = rangeStart();
     // Keep one point before the window so the line enters from the left edge.
     const firstIn = cut == null ? 0 : all.findIndex(p => p.x >= cut);
     points = all.slice(Math.max(0, firstIn - 1));
     min = points.length ? Math.max(cut || 0, points[0].x) : undefined;
-    note.textContent = points.some(p => !p.real)
-      ? 'Dashed: estimated from your deposits and Livret A statements. Solid: recorded balances.' : '';
+    note.textContent = historyNote(points);
   }
   const last = points[points.length - 1];
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
@@ -1570,7 +1590,7 @@ function drawWealthChart() {
         pointHoverBorderWidth: 2,
         clip: 8,
         fill: true,
-        segment: { borderDash: ctx => (ctx.p1.raw.real && ctx.p0.raw.real ? undefined : [4, 5]) },
+        segment: { borderDash: ctx => (ctx.p1.raw.real && ctx.p0.raw.real && !ctx.p1.raw.gap ? undefined : [4, 5]) },
       }],
     },
     plugins: [crosshairPlugin],

@@ -307,6 +307,15 @@ def dmy_to_iso(d: str) -> str | None:
         return None
 
 
+def merge_net_worth(recorded: list[dict], statements: list[dict]) -> list[dict]:
+    """Finary's daily net worth, preceded by the statements for the days before Finary started."""
+    finary = [p for p in recorded if p.get("src") != "statement"]
+    if not statements:
+        return recorded
+    start = min((p["date"] for p in finary), default="9999")
+    return [p for p in statements if p["date"] < start] + finary
+
+
 def enrich_balances(balances: dict, history: dict | None) -> dict:
     b = dict(balances or {})
     b.setdefault("source", "finary")
@@ -354,6 +363,8 @@ def enrich_balances(balances: dict, history: dict | None) -> dict:
             for p in liv["periods"]
             if p.get("balance") is not None
         ]
+
+    b["nwHistory"] = merge_net_worth(b.get("nwHistory") or [], history.get("netWorth") or [])
 
     trades = ((history.get("pea") or {}).get("trades") or {}).get("trades")
     if trades:
