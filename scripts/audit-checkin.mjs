@@ -90,6 +90,26 @@ test('left to spend and the PEA amount follow their own budgets', () => {
   assert.equal(p.leftToSpend([]), null);
   assert.equal(p.expectedForPea([]), null);
 });
+test('the PEA amount starts from the buffer logged this cycle', () => {
+  const p = load('2026-12-24T10:00:00');
+  const own = [{ name: 'Boursobank Budget', amount: 300, categories: ['Food'] }];
+  const pea = history => {
+    p.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: history && { boursoLdds: 0, history } });
+    const { sent, source } = p.expectedForPea(p.STATE.transactions);
+    return `${sent} ${source}`;
+  };
+  const row = (date, delta) => ({ date: date + 'T11:00:00', delta });
+  assert.equal(pea([row('2026-10-28', 700), row('2026-11-26', 640)]), '640 logged', 'an edited entry, without the cycle before');
+  assert.equal(pea([row('2026-11-26', 600), row('2026-12-23', 40)]), '640 logged', 'a separate top-up');
+  assert.equal(pea([row('2026-11-26', 600), row('2026-11-27', -700)]), '600 logged', 'money moved out');
+  assert.equal(pea([row('2026-10-28', 700)]), '900 usual');
+  assert.match(p.peaMoneyNote(p.expectedForPea([])), /no buffer logged/);
+  assert.equal(pea([]), '900 usual');
+  assert.equal(pea(null), '900 unread');
+  const q = load('2026-12-27T10:00:00');
+  q.applySnapshotData({ transactions: [], balances, budgets: own, savingsProfile: { history: [row('2026-11-26', 640), row('2026-12-26', 610)] } });
+  assert.equal(q.expectedForPea([]).sent, 610);
+});
 test('payday itself starts the new cycle', () => {
   const p = load(0);
   assert.equal(days(p, p.resolveSpendCycle(new Date('2026-11-24T23:00:00'))), '2026-10-27 2026-11-25');
@@ -255,12 +275,15 @@ test('source labels tell apart working, old and failed', () => {
     transactions: [tx('12/23/2026, 09:00', -10, 'Food')], refreshMeta: { walletUpdatedAt: '2026-12-24T07:00:00Z' },
     budgets: names.map(name => ({ name, amount: 100, categories: ['Food'] })),
     balances: { ...balances, balanceDate: '2026-12-23T05:00:00Z', nwHistory: [{ date: '2026-12-23', nw: 21000 }] },
+    savingsProfile: { history: [] },
   };
   const tones = () => Object.fromEntries(p.dataSources().map(s => [s.id, s.tone]));
   const all = { drive: 'ok', finary: 'ok', banks: 'ok', spending: 'ok', budgets: 'ok', history: 'ok' };
   p.setLive({ state: 'ok', at: +new Date('2026-12-24T10:00:00+01:00') });
   p.applySnapshotData(good);
   assert.deepEqual(tones(), all);
+  p.applySnapshotData({ ...good, savingsProfile: null });
+  assert.deepEqual(tones(), { ...all, spending: 'warn' }, 'the PEA buffer could not be read');
   p.applySnapshotData({ ...good, refreshMeta: { walletUpdatedAt: '2026-12-20T07:00:00Z' }, budgets: good.budgets.slice(1),
     balances: { ...good.balances, updatedAt: '2026-12-22T08:00:00Z', balanceDate: '2026-12-19T05:00:00Z', nwHistory: [{ date: '2026-12-20', nw: 1 }] } });
   assert.deepEqual(tones(), { drive: 'ok', finary: 'warn', banks: 'warn', spending: 'warn', budgets: 'warn', history: 'warn' });

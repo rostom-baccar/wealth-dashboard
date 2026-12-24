@@ -385,7 +385,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <label for="modal-gemini">Gemini API key</label>
     <input id="modal-gemini" type="password" autocomplete="off" placeholder="AIza…">
     <p class="hint">Only used when you ask for a check-in. Stored in this browser only.</p>
-    <label for="modal-pea-sent">Money sent for the PEA each month (€)</label>
+    <label for="modal-pea-sent">Usual PEA buffer (€), used until you log this cycle’s</label>
     <input id="modal-pea-sent" type="number" min="0" step="10" inputmode="numeric" autocomplete="off">
     <p class="hint">Out-of-budget spending and everyday overspending are taken from it. Budgets are changed in Money Manager.</p>
     <div class="modal-actions">
@@ -464,7 +464,7 @@ let statusOpen = null;
 
 function emptyState() {
   return {
-    pea: 0, livretA: 0, pee: 0, checking: null, boursoLdds: null,
+    pea: 0, livretA: 0, pee: 0, checking: null, boursoLdds: null, bufferEntries: null,
     monthlyNetIncome: 0, peaMonthly: 0, peaMonthsActive: 0, peaStartedAt: null,
     monthlyCostBasis: 0, peaAlloc: [], peaContributions: [], livretHistory: [],
     peaSharesCost: 0, nwHistory: [],
@@ -766,6 +766,14 @@ function applyBalancesPayload(b) {
   else derivePeaMonthlyFromFinary();
 }
 
+/** Money logged into the BoursoBank LDDS in the Savings profile, or null when that could not be read. */
+function readBufferEntries(profile) {
+  if (!profile || !Array.isArray(profile.history)) return null;
+  return profile.history
+    .map(e => ({ date: new Date(e.date), amount: +e.delta }))
+    .filter(e => e.amount > 0 && !isNaN(e.date));
+}
+
 function applySnapshotData(data) {
   if (!data || !Array.isArray(data.transactions)) throw new Error('Invalid snapshot JSON');
   STATE.transactions = data.transactions.map(t => ({
@@ -781,6 +789,7 @@ function applySnapshotData(data) {
   // Staging comes from Money Manager's Savings profile, not from Finary.
   const staging = data.savingsProfile && data.savingsProfile.boursoLdds;
   if (staging != null && isFinite(+staging)) STATE.boursoLdds = +staging;
+  STATE.bufferEntries = readBufferEntries(data.savingsProfile);
   if (Array.isArray(data.budgets) && data.budgets.length) STATE.budgets = data.budgets;
 }
 
@@ -1290,14 +1299,14 @@ const BILL_CATEGORIES = ['Rent', 'Subscriptions', 'Gas & Electricity'];
 function expectedForPea(txs) {
   const everyday = budgetStatus(txs, 'boursobank budget');
   if (!everyday) return null;
-  const sent = stagingTarget();
+  const { amount: sent, source } = peaBuffer();
   const over = Math.max(0, -everyday.left);
   const oneOffs = monthBucket(txs)
     .filter(t => isExpenseTx(t) && !everyday.categories.includes(t.category) && !BILL_CATEGORIES.includes(t.category))
     .map(t => ({ name: (t.memo || '').trim() || t.category || 'Other', amount: Math.abs(t.amount) }))
     .sort((a, b) => b.amount - a.amount);
   const oneOffTotal = oneOffs.reduce((s, t) => s + t.amount, 0);
-  return { sent, over, oneOffs, oneOffTotal, amount: Math.max(0, sent - over - oneOffTotal) };
+  return { sent, source, over, oneOffs, oneOffTotal, amount: Math.max(0, sent - over - oneOffTotal) };
 }
 
 /** What lowered the PEA money, for the tile. */
@@ -1309,10 +1318,26 @@ function peaMoneyNote(pea) {
     less.push(`${blur(fmt(pea.oneOffTotal))} out of budget (${names}${more > 0 ? ` and ${more} more` : ''})`);
   }
   if (pea.over >= 1) less.push(`${blur(fmt(pea.over))} over your everyday budget`);
-  return less.length ? `${blur(fmt(pea.sent))} less ${less.join(' and ')}` : `All ${blur(fmt(pea.sent))} still there`;
+  const note = less.length ? `${blur(fmt(pea.sent))} less ${less.join(' and ')}` : `All ${blur(fmt(pea.sent))} still there`;
+  if (pea.source === 'logged') return note;
+  return `${note}. Usual amount: ${pea.source === 'unread' ? 'your logged buffer could not be read' : 'no buffer logged this cycle yet'}`;
 }
 
-/** Money sent for the PEA each month. The Settings value wins. */
+/**
+ * What the PEA money started from this cycle: everything logged into the buffer since the cycle began,
+ * so an edited entry and a separate top-up both count. Money logged out is ignored, because it is either
+ * last cycle's transfer to the PEA or spending that already counts as such.
+ */
+function peaBuffer() {
+  const usual = stagingTarget();
+  if (!STATE.bufferEntries) return { amount: usual, source: 'unread' };
+  const { start, end } = resolveSpendCycle();
+  const logged = STATE.bufferEntries.filter(e => e.date >= start && e.date < end);
+  if (!logged.length) return { amount: usual, source: 'usual' };
+  return { amount: logged.reduce((sum, e) => sum + e.amount, 0), source: 'logged' };
+}
+
+/** The usual monthly buffer, for when none is logged yet. The Settings value wins. */
 function stagingTarget() { return +localStorage.getItem(LS_PEA_SENT) || (STATE.peaMonthly || 700) + 200; }
 
 /* ── Rendering ── */
@@ -1539,8 +1564,10 @@ function dataSources() {
     addIssue('spending', 'Spending', 'err', 'nothing loaded', `No movements came from Money Manager. ${backup}`, folder);
   } else if (older(STATE.walletUpdatedAt, SPEND_STALE_HOURS)) {
     addIssue('spending', 'Spending', 'warn', age(STATE.walletUpdatedAt), `The spending loaded, but the Money Manager backup is old. ${backup}`, folder);
+  } else if (!STATE.bufferEntries) {
+    addIssue('spending', 'Spending', 'warn', 'PEA buffer missing', 'The movements loaded, but not the PEA buffer you log in the Savings profile of Money Manager, so Expected for the PEA starts from your usual amount. Check that the profile is still called Savings and its wallet Boursobank, back up to Google Drive, then press Refresh.', folder);
   } else {
-    add('spending', 'Spending', 'ok', age(STATE.walletUpdatedAt), 'Money Manager movements, the same ones as in your Google Sheet. The age is that of the backup on Drive.');
+    add('spending', 'Spending', 'ok', age(STATE.walletUpdatedAt), 'Money Manager movements, the same ones as in your Google Sheet, and the PEA buffer from your Savings profile. The age is that of the backup on Drive.');
   }
 
   const missing = NEEDED_BUDGETS.filter(name => !budgetStatus(STATE.transactions, name.toLowerCase()));
@@ -2345,7 +2372,7 @@ function buildCheckinPrompt(ctx) {
     cashflowPreviousCycle: { income: Math.round(ctx.prevInc), spend: Math.round(ctx.prevExp), saved: Math.round(ctx.prevInc - ctx.prevExp) },
     leftToSpendThisCycle: ctx.budgetLeft ? Math.round(ctx.budgetLeft.left) : null,
     expectedForPeaAfterCycle: ctx.forPea ? Math.round(ctx.forPea.amount) : null,
-    sentForPeaEachMonth: Math.round(stagingTarget()),
+    peaBufferThisCycle: ctx.forPea ? { eur: Math.round(ctx.forPea.sent), loggedByMe: ctx.forPea.source === 'logged' } : null,
     peaMoneyLoweredBy: ctx.forPea ? { everydayOverBudget: Math.round(ctx.forPea.over), oneOffs: ctx.forPea.oneOffs.slice(0, 8) } : null,
     categoriesThisMonth: ctx.catNow.map(c => ({ name: c.name, eur: Math.round(c.amount) })),
     unusualSpendVsLastMonth: ctx.unusualCats.map(c => ({
