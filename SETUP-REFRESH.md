@@ -12,13 +12,16 @@ The **Refresh** button rebuilds **spend + staging + Finary** from Drive via Apps
 4. Copy the `/exec` URL.
 5. Unlock the dashboard → **⚙️ Settings** → paste into **Apps Script web app URL** → Save.
 
+The `/exec` URL works like a password: anyone who has it gets the full unencrypted snapshot, without the vault passphrase. Keep it only in the dashboard's Settings, and never commit it. To replace it, create a **new deployment**, archive the old one, and paste the new URL in Settings.
+
 ## What Refresh does (one click)
 
 1. Calls the web app with `full=1&fresh=1` (JSONP, cache-busted).
 2. Apps Script picks the **newest** Drive `wallet-database` (trashes older duplicates), rebuilds **Spend** transactions + budgets.
 3. Extracts **Staging** (Savings → Bourso LDDS) from that same SQLite.
 4. Merges the **newest** Drive `finary-balances.json` for **PEA / Livret / allocation**, then overlays staging so Finary cannot wipe LDDS.
-5. Returns the full snapshot → dashboard replaces live state (no stale localStorage leftover).
+5. Keeps `wallet-snapshot.json` private on Drive, and removes link sharing left by older versions of the script.
+6. Returns the full snapshot → dashboard replaces live state (no stale localStorage leftover).
 
 The top bar shows how old the balances and the spending are.
 
