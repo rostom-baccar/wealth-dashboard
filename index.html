@@ -140,6 +140,17 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-mix-pct{color:var(--muted)}
 .hero-mix-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:10px}
 
+/* Yearly target */
+.target{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px 56px;margin-bottom:20px;padding:20px 20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.target[hidden]{display:none}
+.target .kpi-val{font-size:38px}
+.target .track{position:relative;height:10px;margin:16px 0 8px}
+.target-pace{position:absolute;top:0;width:2px;height:100%;background:var(--text)}
+.target .btn{margin-top:16px}
+.target-status{font-family:var(--serif);font-size:23px;letter-spacing:-0.01em;line-height:1.25;margin-bottom:14px}
+.target .holdings{margin-bottom:12px}
+.target .holdings td{padding:10px 0}
+
 /* Key figures: one panel, ruled into cells */
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
 .kpi{display:flex;flex-direction:column;padding:18px 20px 20px;background:var(--panel);min-width:0}
@@ -227,6 +238,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .modal h3{font-family:var(--serif);font-size:23px;font-weight:500;margin-bottom:18px}
 .modal .hint{font-size:13px;color:var(--muted);margin:7px 0 20px}
 .modal label{display:block;margin-bottom:6px;font-weight:500}
+.modal-pair{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end}
 
 :is(button,a,select,input,summary):focus-visible{outline:2px solid var(--brass);outline-offset:2px}
@@ -236,7 +248,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 @media (prefers-reduced-motion:reduce){.spin{animation:none}.btn{transition:none}html{scroll-behavior:auto}}
 @media (max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding:32px 0}
-  .two-col,.two-col.even{grid-template-columns:minmax(0,1fr)}
+  .two-col,.two-col.even,.target{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:560px){
   .status-item{flex-direction:column;align-items:flex-start}
@@ -244,6 +256,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
   .top-actions .btn{width:40px;height:40px;padding:0}
   .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .top-actions{gap:0}
+  .target{padding:16px 14px 18px}
   .kpi{padding:14px 14px 16px}.kpi-val{font-size:25px}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpis .kpi:last-child{grid-column:1/-1}
@@ -292,6 +305,8 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <div class="hero-split" id="hero-split"></div>
   </section>
 
+  <section class="target" id="target" aria-label="Yearly target" hidden></section>
+
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
   <nav class="tabs" role="tablist" aria-label="Dashboard sections">
@@ -306,6 +321,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         <div class="chart-controls">
           <div class="seg" role="group" aria-label="Chart view">
             <button type="button" data-wealth-view="history" onclick="setWealthView('history')">History</button>
+            <button type="button" data-wealth-view="target" onclick="setWealthView('target')">Target</button>
             <button type="button" data-wealth-view="projection" onclick="setWealthView('projection')">Projection</button>
           </div>
           <div class="seg" role="group" aria-label="History range" id="range-row">
@@ -396,6 +412,17 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 <div id="modal-overlay" class="modal-overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title"><div class="modal-pad">
     <h3 id="settings-title">Settings</h3>
+    <div class="modal-pair">
+      <div>
+        <label for="modal-target-monthly">Saved per month (€)</label>
+        <input id="modal-target-monthly" type="number" inputmode="decimal" min="0" max="10000" step="any">
+      </div>
+      <div>
+        <label for="modal-target-rate">PEA growth (% a year)</label>
+        <input id="modal-target-rate" type="number" inputmode="decimal" min="0" max="30" step="any">
+      </div>
+    </div>
+    <p class="hint">These set your yearly target, and where the projection sliders start. Stored in this browser only.</p>
     <label for="modal-export-url">Apps Script web app URL</label>
     <input id="modal-export-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
     <p class="hint">Refresh uses this to pull spending, staging and the latest Finary balances from Drive.</p>
@@ -431,12 +458,20 @@ const LS_GEMINI = 'gemini_api_key';
 const LS_EXPORT_URL = 'wallet_export_webapp_url';
 const LS_VAULT_PASS = 'dashboard_vault_pass';
 const LS_NW_LOG = 'dashboard_nw_log';
+const LS_TARGET_MONTHLY = 'dashboard_target_monthly';
+const LS_TARGET_RATE = 'dashboard_target_rate';
 const LS_GEMINI_LAST = 'dashboard_gemini_last';
 const SS_RELOADED_FOR = 'dashboard_reloaded_for';
 const ENC_SNAPSHOT_URL = './data/wallet-snapshot.enc';
 
 const DAY_MS = 86400000;
 const LIVRET_TARGET = 8000;
+/** Yearly target: money saved per month and PEA growth in % a year, unless changed in Settings. */
+const TARGET_MONTHLY = 750;
+const TARGET_RATE = 10;
+const TARGET_FIRST_YEAR = 2027;
+/** Closer to the plan than this counts as on plan. */
+const TARGET_TOLERANCE = 50;
 /** Livret A rate since 1 Aug 2026 — update when the state changes it (1 Feb / 1 Aug). */
 const LIVRET_RATE = 0.017;
 /** Finary syncs daily; the wallet export is manual, so it gets more slack. */
@@ -465,11 +500,11 @@ let vaultUnlocked = false;
 let anonMode = localStorage.getItem('dashboard_anon') === '1';
 let activeTab = storedChoice('dashboard_tab', ['overview', 'spend'], 'overview');
 let heroVsMode = storedChoice('dashboard_hero_vs', ['1m', '3m', '1y'], '1m');
-let wealthView = storedChoice('dashboard_wealth_view', ['history', 'projection'], 'history');
+let wealthView = storedChoice('dashboard_wealth_view', ['history', 'target', 'projection'], 'history');
 let wealthRange = storedChoice('dashboard_wealth_range', Object.keys(RANGE_MONTHS), '1y');
 let projMonthly = storedNumber('dashboard_proj_monthly', null);
 let projYears = storedNumber('dashboard_proj_years', 10);
-let projRate = storedNumber('dashboard_proj_rate', 7);
+let projRate = storedNumber('dashboard_proj_rate', null);
 let savingsRange = storedChoice('dashboard_savings_range', ['1y', 'max'], '1y');
 let wealthChart = null;
 let savingsChart = null;
@@ -958,6 +993,79 @@ function savingsSummary(range) {
   const full = all.filter(m => !m.partial).slice(range === 'max' ? 0 : -12);
   const total = full.reduce((s, m) => s + m.total, 0);
   return { full, months: full.concat(all.filter(m => m.partial)), total, average: full.length ? total / full.length : null };
+}
+
+/* ── Yearly target ── */
+
+function targetSettings() {
+  const within = (value, max) => Math.min(max, Math.max(0, value));
+  return {
+    monthly: within(storedNumber(LS_TARGET_MONTHLY, TARGET_MONTHLY), 10000),
+    rate: within(storedNumber(LS_TARGET_RATE, TARGET_RATE), 30),
+  };
+}
+
+/**
+ * What is added after 0, 1, 2… months: { saved, market, interest }. New money goes into the PEA, which grows
+ * at `rate` % a year. The Livret A earns its own rate, paid once a year.
+ */
+function projectMonths(pea, livret, months, { monthly, rate }) {
+  const step = Math.pow(1 + rate / 100, 1 / 12);
+  const out = [{ saved: 0, market: 0, interest: 0 }];
+  let value = pea, interest = 0;
+  for (let m = 1; m <= months; m++) {
+    value = value * step + monthly;
+    if (m % 12 === 0) interest += (livret + interest) * LIVRET_RATE;
+    out.push({ saved: monthly * m, market: value - pea - monthly * m, interest });
+  }
+  return out;
+}
+
+/**
+ * This year's target: the net worth at the start of the year plus twelve months of the plan. Before the year has
+ * a balance of its own (`started: false`) it starts from today's balances. PEE and cash are kept flat.
+ * `due` is what the plan asks for by now. The running month's money is only late once that month is over,
+ * so until then it asks for no more than what was saved.
+ * `saved` is null when the Livret A movements are not loaded; the parts cannot be told apart then.
+ */
+function yearTarget() {
+  const nw = netWorth();
+  if (!(nw > 0)) return null;
+  const now = new Date();
+  const year = Math.max(TARGET_FIRST_YEAR, now.getFullYear());
+  const from = new Date(year, 0, 1);
+  const read = new Date(STATE.bankSyncedAt || STATE.balanceDate || now);
+  const asOf = read < now ? read : now;
+  const started = asOf >= from;
+
+  let startNw = nw, livret = STATE.livretA || 0;
+  if (started) {
+    const before = wealthHistorySeries().filter(p => p.real && p.at < +from).pop();
+    if (!before) return null;
+    startNw = before.nw;
+    const movement = (STATE.livretDaily || []).filter(d => parseISODateLocal(d.date) < from)
+      .sort((a, b) => parseISODateLocal(a.date) - parseISODateLocal(b.date)).pop();
+    if (movement) livret = +movement.balance;
+  }
+  const pea = Math.max(0, startNw - livret - (STATE.pee || 0) - (STATE.checking || 0));
+  const settings = targetSettings();
+  const path = projectMonths(pea, livret, 12, settings);
+  const at = p => startNw + p.saved + p.market + p.interest;
+  const target = { year, from, started, nw, startNw, ...settings, path, goal: at(path[12]),
+    plan: path.map((p, m) => ({ x: +new Date(year, m, m === 12 ? 0 : 1), y: at(p) })) };
+  if (!started) return target;
+
+  const month = asOf.getMonth();
+  const begin = new Date(year, month, 1);
+  const passed = (asOf - begin) / (new Date(year, month + 1, 1) - begin);
+  const months = monthlySavings().filter(m => m.at >= +from);
+  const saved = months.length ? months.reduce((s, m) => s + m.total, 0) : null;
+  const running = months.filter(m => m.at === +begin).reduce((s, m) => s + m.total, 0);
+  const due = {
+    saved: settings.monthly * month + (saved == null ? settings.monthly * passed : Math.min(settings.monthly, Math.max(0, running))),
+    growth: path[month].market + (path[month + 1].market - path[month].market) * passed,
+  };
+  return { ...target, saved, growth: saved == null ? null : nw - startNw - saved, due, gap: nw - startNw - due.saved - due.growth };
 }
 
 /** PEA gain as Finary shows it: holdings against what their shares cost. Cash is left out. */
@@ -1460,6 +1568,43 @@ function renderKpis() {
   ].join('');
 }
 
+function renderTarget() {
+  const el = document.getElementById('target');
+  const t = yearTarget();
+  el.hidden = !t;
+  if (!t) return;
+  const signed = v => (Math.abs(v) < 0.5 ? fmt(0) : fmtDelta(v, null));
+  const left = t.goal - t.nw;
+  const share = v => Math.max(0, Math.min(1, (v - t.startNw) / (t.goal - t.startNw || 1))) * 100;
+  const bar = t.started ? `<div class="track"><div class="fill" style="width:${share(t.nw)}%"></div>` +
+    `<div class="target-pace" style="left:${Math.min(99.5, share(t.nw - t.gap))}%"></div></div><p class="note">The white mark is where the plan is today.</p>` : '';
+
+  let tone = '', status, table, note;
+  const row = cells => `<tr>${cells.map((c, i) => `<td>${i ? blur(c) : c}</td>`).join('')}</tr>`;
+  if (!t.started) {
+    const days = Math.round((t.from - new Date().setHours(0, 0, 0, 0)) / DAY_MS);
+    const end = t.path[12];
+    status = days > 0 ? `Starts in ${plural(days, 'day')}` : `Starts with your first balance of ${t.year}`;
+    table = '<tbody>' + row(['Your net worth today', fmt(t.startNw)]) + row([`Saving ${fmt(t.monthly)} a month`, signed(end.saved)]) +
+      row([`PEA growing ${t.rate}% a year`, signed(end.market)]) + row(['Livret A interest', signed(end.interest)]) + '</tbody>';
+    note = `The target moves with your balance until ${t.year} starts. After that, it starts from your last balance of ${t.year - 1}.`;
+  } else {
+    const onPlan = Math.abs(t.gap) < TARGET_TOLERANCE;
+    tone = left <= 0 ? 'pos' : onPlan ? '' : t.gap > 0 ? 'pos' : 'neg';
+    status = left <= 0 ? 'Target reached' : onPlan ? 'On plan' : `${blur(fmt(Math.abs(t.gap)))} ${t.gap > 0 ? 'ahead of' : 'behind'} plan`;
+    const line = (label, value, due) => row([label, signed(value), signed(due), signed(value - due)]);
+    table = '<thead><tr><th></th><th>So far</th><th>Plan</th><th>Gap</th></tr></thead><tbody>' +
+      (t.saved == null ? line('Total', t.nw - t.startNw, t.due.saved + t.due.growth)
+        : line('Saved', t.saved, t.due.saved) + line('Market and interest', t.growth, t.due.growth)) + '</tbody>';
+    note = t.saved == null ? 'Press Refresh to see savings and market apart.'
+      : `Plan: ${fmt(t.monthly)} a month and ${t.rate}% a year on the PEA. This month’s savings only count as late once the month is over.`;
+  }
+  el.innerHTML = `<div><div class="kpi-lbl">${t.year} target</div><div class="kpi-val blur-val">${fmt(t.goal)}</div>` +
+    `<div class="kpi-sub">${left > 0 ? `${blur(fmt(left))} to go by 31 December ${t.year}` : `Passed by ${blur(fmt(-left))}`}</div>${bar}` +
+    `<button type="button" class="btn" onclick="showSettings('modal-target-monthly')">Change target</button></div>` +
+    `<div><p class="target-status ${tone}">${status}</p><table class="holdings">${table}</table><p class="note">${note}</p></div>`;
+}
+
 function renderSpend(txs) {
   const c = cycleTotals(txs);
   const f = computeFoodGroceries(txs);
@@ -1695,10 +1840,10 @@ async function fixSources() {
 
 function renderAll() {
   const txs = STATE.transactions;
-  if (projMonthly == null && STATE.peaMonthly > 0) projMonthly = STATE.peaMonthly;
   recordNwSnapshot();
   renderHero();
   renderCycleNotice();
+  renderTarget();
   renderKpis();
   renderSpend(txs);
   renderBudgets(txs);
@@ -1745,17 +1890,10 @@ function onProjControlsChange() {
 }
 
 /** Yearly points. PEA grows at the chosen annual rate, Livret A at its own, PEE and cash stay flat. */
-function projectWealth(years, annualRate, monthly) {
-  const peaStep = Math.pow(1 + annualRate, 1 / 12);
-  let pea = STATE.pea, livret = STATE.livretA;
-  const other = (STATE.pee || 0) + (STATE.checking || 0);
-  const out = [{ year: 0, nw: pea + livret + other }];
-  for (let y = 1; y <= years; y++) {
-    for (let m = 0; m < 12; m++) pea = pea * peaStep + monthly;
-    livret *= 1 + LIVRET_RATE;
-    out.push({ year: y, nw: pea + livret + other });
-  }
-  return out;
+function projectWealth(years, rate, monthly) {
+  return projectMonths(STATE.pea, STATE.livretA, years * 12, { monthly, rate })
+    .filter((_, m) => m % 12 === 0)
+    .map((p, year) => ({ year, nw: netWorth() + p.saved + p.market + p.interest }));
 }
 
 function rangeStart() {
@@ -1836,10 +1974,12 @@ function drawWealthChart() {
   const projecting = wealthView === 'projection';
   document.querySelectorAll('[data-wealth-view]').forEach(b => b.classList.toggle('on', b.dataset.wealthView === wealthView));
   document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('on', b.dataset.range === wealthRange));
-  document.getElementById('range-row').hidden = projecting;
+  document.getElementById('range-row').hidden = wealthView !== 'history';
   document.getElementById('proj-controls').hidden = !projecting;
-  const monthly = projMonthly == null ? 700 : projMonthly;
-  [['monthly', monthly, fmt(monthly)], ['years', projYears, plural(projYears, 'year')], ['rate', projRate, projRate + '%']]
+  const defaults = targetSettings();
+  const monthly = projMonthly ?? defaults.monthly;
+  const rate = projRate ?? defaults.rate;
+  [['monthly', monthly, fmt(monthly)], ['years', projYears, plural(projYears, 'year')], ['rate', rate, rate + '%']]
     .forEach(([id, value, text]) => {
       document.getElementById('proj-' + id).value = String(value);
       document.getElementById(`proj-${id}-val`).textContent = text;
@@ -1848,13 +1988,23 @@ function drawWealthChart() {
   const note = document.getElementById('wealth-note');
   if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
 
-  let points, min;
+  let points, min, max, plan = [];
   if (projecting) {
     const thisYear = new Date().getFullYear();
-    points = projectWealth(projYears, projRate / 100, monthly).map(p => ({ x: thisYear + p.year, y: Math.round(p.nw), real: true }));
+    points = projectWealth(projYears, rate, monthly).map(p => ({ x: thisYear + p.year, y: Math.round(p.nw), real: true }));
     min = thisYear;
     note.innerHTML = `About ${blur(fmt(points[points.length - 1].y))} in ${points[points.length - 1].x}, before tax. ` +
       `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged.`;
+  } else if (wealthView === 'target') {
+    const t = yearTarget();
+    if (!t) { note.textContent = 'No balance from before this year loaded yet. Press Refresh to load it.'; return; }
+    plan = t.plan.map(p => ({ x: p.x, y: Math.round(p.y), real: true }));
+    points = !t.started ? [] : [{ x: +t.from, y: Math.round(t.startNw), real: true }]
+      .concat(wealthHistorySeries().filter(p => p.real && p.at >= +t.from).map(p => ({ x: p.at, y: Math.round(p.nw), real: true })));
+    min = +t.from;
+    max = plan[12].x;
+    note.textContent = `Dashed: the ${t.year} plan, ${fmt(t.monthly)} a month and ${t.rate}% a year on the PEA. ` +
+      `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged. ` + (t.started ? 'Solid: your net worth.' : `Your own line starts in January ${t.year}.`);
   } else {
     const all = wealthHistorySeries().map(p => ({ x: p.at, y: Math.round(p.nw), real: p.real, statement: p.statement, gap: p.gap }));
     const cut = rangeStart();
@@ -1864,12 +2014,12 @@ function drawWealthChart() {
     min = points.length ? Math.max(cut || 0, points[0].x) : undefined;
     note.textContent = historyNote(points);
   }
-  const last = points[points.length - 1];
+  if (max == null && points.length) max = points[points.length - 1].x;
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
   const tickLabel = (v, i) => {
     if (projecting) return String(v);
     const d = new Date(v);
-    if (d.getDate() !== 1 || wealthRange === '3m') return dateLabel(v, { day: 'numeric', month: 'short' });
+    if (d.getDate() !== 1 || (wealthView === 'history' && wealthRange === '3m')) return dateLabel(v, { day: 'numeric', month: 'short' });
     return dateLabel(v, i === 0 || d.getMonth() === 0 ? { month: 'short', year: 'numeric' } : { month: 'short' });
   };
   const brass = cssColor('--brass');
@@ -1904,6 +2054,17 @@ function drawWealthChart() {
         clip: 8,
         fill: true,
         segment: { borderDash: ctx => (ctx.p1.raw.real && ctx.p0.raw.real && !ctx.p1.raw.gap ? undefined : [4, 5]) },
+      }, {
+        label: 'Target',
+        data: plan,
+        borderColor: cssColor('--text'),
+        borderWidth: 1.5,
+        borderDash: [6, 4],
+        pointRadius: ctx => (ctx.dataIndex === plan.length - 1 ? 4 : 0),
+        pointHoverRadius: 4,
+        pointHitRadius: 16,
+        pointBackgroundColor: cssColor('--text'),
+        clip: 8,
       }],
     },
     plugins: [crosshairPlugin],
@@ -1919,17 +2080,17 @@ function drawWealthChart() {
           ...tooltipStyle(),
           callbacks: {
             title: items => (items.length ? dateLabel(items[0].parsed.x, { day: 'numeric', month: 'short', year: 'numeric' }) : ''),
-            label: c => fmtAxis(c.parsed.y) + (c.raw.real ? '' : ' (estimated)'),
+            label: c => (plan.length ? c.dataset.label + ' ' : '') + fmtAxis(c.parsed.y) + (c.raw.real ? '' : ' (estimated)'),
           },
         },
       },
       scales: {
         // Linear, not category: points are unevenly spaced in time.
         x: {
-          type: 'linear', min, max: last ? last.x : undefined,
+          type: 'linear', min, max,
           grid: { display: false }, border: { color: cssColor('--line-strong') },
           afterBuildTicks: axis => {
-            if (projecting || !last) return;
+            if (projecting || max == null) return;
             axis.ticks = timeTicks(axis.min, axis.max, Math.max(3, Math.floor(axis.width / 75))).map(value => ({ value }));
           },
           ticks: {
@@ -2072,11 +2233,14 @@ function drawSavingsChart() {
 
 /* ── Settings and Refresh ── */
 
-function showSettings() {
+function showSettings(focusId = 'modal-export-url') {
+  const { monthly, rate } = targetSettings();
+  document.getElementById('modal-target-monthly').value = monthly;
+  document.getElementById('modal-target-rate').value = rate;
   document.getElementById('modal-gemini').value = localStorage.getItem(LS_GEMINI) || '';
   document.getElementById('modal-export-url').value = localStorage.getItem(LS_EXPORT_URL) || '';
   document.getElementById('modal-overlay').style.display = 'flex';
-  document.getElementById('modal-export-url').focus();
+  document.getElementById(focusId).focus();
 }
 function hideSettings() {
   const el = document.getElementById('modal-overlay');
@@ -2085,7 +2249,8 @@ function hideSettings() {
 function saveSettings() {
   // A result from another key says nothing about the new one.
   if (document.getElementById('modal-gemini').value.trim() !== (localStorage.getItem(LS_GEMINI) || '')) localStorage.removeItem(LS_GEMINI_LAST);
-  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL]].forEach(([id, key]) => {
+  [['modal-gemini', LS_GEMINI], ['modal-export-url', LS_EXPORT_URL],
+    ['modal-target-monthly', LS_TARGET_MONTHLY], ['modal-target-rate', LS_TARGET_RATE]].forEach(([id, key]) => {
     const value = document.getElementById(id).value.trim();
     if (value) localStorage.setItem(key, value);
     else localStorage.removeItem(key);
