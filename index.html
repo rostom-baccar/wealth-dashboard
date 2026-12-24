@@ -141,7 +141,7 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .hero-mix-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:10px}
 
 /* Yearly target */
-.target{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px 56px;margin-bottom:20px;padding:20px 20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
+.target{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px 56px;margin-bottom:36px;padding:20px 20px 22px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)}
 .target[hidden]{display:none}
 .target .kpi-val{font-size:38px}
 .target .track{position:relative;height:10px;margin:16px 0 8px}
@@ -305,13 +305,12 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <div class="hero-split" id="hero-split"></div>
   </section>
 
-  <section class="target" id="target" aria-label="Yearly target" hidden></section>
-
   <section class="kpis" id="kpis" aria-label="Key figures"></section>
 
   <nav class="tabs" role="tablist" aria-label="Dashboard sections">
     <button type="button" class="tab-btn on" role="tab" data-tab="overview" onclick="setTab('overview')">Overview</button>
     <button type="button" class="tab-btn" role="tab" data-tab="spend" onclick="setTab('spend')">Spend</button>
+    <button type="button" class="tab-btn" role="tab" data-tab="target" onclick="setTab('target')">Target</button>
   </nav>
 
   <section class="tab-panel on" id="panel-overview">
@@ -321,7 +320,6 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         <div class="chart-controls">
           <div class="seg" role="group" aria-label="Chart view">
             <button type="button" data-wealth-view="history" onclick="setWealthView('history')">History</button>
-            <button type="button" data-wealth-view="target" onclick="setWealthView('target')">Target</button>
             <button type="button" data-wealth-view="projection" onclick="setWealthView('projection')">Projection</button>
           </div>
           <div class="seg" role="group" aria-label="History range" id="range-row">
@@ -404,6 +402,15 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
         <div class="section-head"><h2>Latest</h2></div>
         <div class="feed" id="expense-list"></div>
       </div>
+    </div>
+  </section>
+
+  <section class="tab-panel" id="panel-target">
+    <div class="target" id="target" hidden></div>
+    <div class="block">
+      <div class="section-head"><h2>Net worth against the plan</h2></div>
+      <div class="chart-wrap" id="target-wrap"><canvas id="targetChart" role="img" aria-label="Net worth against the yearly plan"></canvas></div>
+      <p class="note" id="target-note"></p>
     </div>
   </section>
   <p class="note page-version" id="page-version"></p>
@@ -498,9 +505,9 @@ function storedChoice(key, allowed, fallback) {
 
 let vaultUnlocked = false;
 let anonMode = localStorage.getItem('dashboard_anon') === '1';
-let activeTab = storedChoice('dashboard_tab', ['overview', 'spend'], 'overview');
+let activeTab = storedChoice('dashboard_tab', ['overview', 'spend', 'target'], 'overview');
 let heroVsMode = storedChoice('dashboard_hero_vs', ['1m', '3m', '1y'], '1m');
-let wealthView = storedChoice('dashboard_wealth_view', ['history', 'target', 'projection'], 'history');
+let wealthView = storedChoice('dashboard_wealth_view', ['history', 'projection'], 'history');
 let wealthRange = storedChoice('dashboard_wealth_range', Object.keys(RANGE_MONTHS), '1y');
 let projMonthly = storedNumber('dashboard_proj_monthly', null);
 let projYears = storedNumber('dashboard_proj_years', 10);
@@ -508,6 +515,7 @@ let projRate = storedNumber('dashboard_proj_rate', null);
 let savingsRange = storedChoice('dashboard_savings_range', ['1y', 'max'], '1y');
 let wealthChart = null;
 let savingsChart = null;
+let targetChart = null;
 /** The latest Refresh of this visit: idle, loading, ok or failed. */
 let live = { state: 'idle' };
 /** Which source is explained under the labels: a source id, 'issues' or null. */
@@ -1861,8 +1869,13 @@ function setTab(id) {
     btn.setAttribute('aria-selected', String(on));
   });
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + id));
-  // Chart.js needs a visible canvas to size itself.
-  if (id === 'overview') { drawWealthChart(); drawSavingsChart(); }
+  drawCharts();
+}
+
+/** Only the open tab: Chart.js needs a visible canvas to size itself. */
+function drawCharts() {
+  if (activeTab === 'overview') { drawWealthChart(); drawSavingsChart(); }
+  if (activeTab === 'target') drawTargetChart();
 }
 
 /* ── Wealth chart ── */
@@ -1974,7 +1987,7 @@ function drawWealthChart() {
   const projecting = wealthView === 'projection';
   document.querySelectorAll('[data-wealth-view]').forEach(b => b.classList.toggle('on', b.dataset.wealthView === wealthView));
   document.querySelectorAll('[data-range]').forEach(b => b.classList.toggle('on', b.dataset.range === wealthRange));
-  document.getElementById('range-row').hidden = wealthView !== 'history';
+  document.getElementById('range-row').hidden = projecting;
   document.getElementById('proj-controls').hidden = !projecting;
   const defaults = targetSettings();
   const monthly = projMonthly ?? defaults.monthly;
@@ -1988,23 +2001,13 @@ function drawWealthChart() {
   const note = document.getElementById('wealth-note');
   if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
 
-  let points, min, max, plan = [];
+  let points, min;
   if (projecting) {
     const thisYear = new Date().getFullYear();
     points = projectWealth(projYears, rate, monthly).map(p => ({ x: thisYear + p.year, y: Math.round(p.nw), real: true }));
     min = thisYear;
     note.innerHTML = `About ${blur(fmt(points[points.length - 1].y))} in ${points[points.length - 1].x}, before tax. ` +
       `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged.`;
-  } else if (wealthView === 'target') {
-    const t = yearTarget();
-    if (!t) { note.textContent = 'No balance from before this year loaded yet. Press Refresh to load it.'; return; }
-    plan = t.plan.map(p => ({ x: p.x, y: Math.round(p.y), real: true }));
-    points = !t.started ? [] : [{ x: +t.from, y: Math.round(t.startNw), real: true }]
-      .concat(wealthHistorySeries().filter(p => p.real && p.at >= +t.from).map(p => ({ x: p.at, y: Math.round(p.nw), real: true })));
-    min = +t.from;
-    max = plan[12].x;
-    note.textContent = `Dashed: the ${t.year} plan, ${fmt(t.monthly)} a month and ${t.rate}% a year on the PEA. ` +
-      `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged. ` + (t.started ? 'Solid: your net worth.' : `Your own line starts in January ${t.year}.`);
   } else {
     const all = wealthHistorySeries().map(p => ({ x: p.at, y: Math.round(p.nw), real: p.real, statement: p.statement, gap: p.gap }));
     const cut = rangeStart();
@@ -2014,18 +2017,41 @@ function drawWealthChart() {
     min = points.length ? Math.max(cut || 0, points[0].x) : undefined;
     note.textContent = historyNote(points);
   }
-  if (max == null && points.length) max = points[points.length - 1].x;
+  wealthChart = netWorthLineChart(canvas, { points, min, projecting, showDays: !projecting && wealthRange === '3m' });
+}
+
+/** This year's plan as a dashed line, with the net worth recorded so far. */
+function drawTargetChart() {
+  if (targetChart) { targetChart.destroy(); targetChart = null; }
+  const t = yearTarget();
+  const note = document.getElementById('target-note');
+  document.getElementById('target-wrap').hidden = !t;
+  if (!t) { note.textContent = 'No balance from before this year loaded yet. Press Refresh to load it.'; return; }
+  if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
+  const plan = t.plan.map(p => ({ x: p.x, y: Math.round(p.y), real: true }));
+  const points = !t.started ? [] : [{ x: +t.from, y: Math.round(t.startNw), real: true }]
+    .concat(wealthHistorySeries().filter(p => p.real && p.at >= +t.from).map(p => ({ x: p.at, y: Math.round(p.nw), real: true })));
+  note.textContent = `Dashed: the ${t.year} plan, ${fmt(t.monthly)} a month and ${t.rate}% a year on the PEA. ` +
+    `Livret A at ${(LIVRET_RATE * 100).toFixed(1)}%, PEE unchanged. ` + (t.started ? 'Solid: your net worth.' : `Your own line starts in January ${t.year}.`);
+  targetChart = netWorthLineChart(document.getElementById('targetChart'), { points, plan, min: +t.from, max: plan[12].x });
+}
+
+/**
+ * Net worth as a line, with an optional dashed `plan`. x is a time, or a year when `projecting`.
+ * `showDays` labels every tick with its day.
+ */
+function netWorthLineChart(canvas, { points, plan = [], min, max = points[points.length - 1]?.x, projecting = false, showDays = false }) {
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
   const tickLabel = (v, i) => {
     if (projecting) return String(v);
     const d = new Date(v);
-    if (d.getDate() !== 1 || (wealthView === 'history' && wealthRange === '3m')) return dateLabel(v, { day: 'numeric', month: 'short' });
+    if (d.getDate() !== 1 || showDays) return dateLabel(v, { day: 'numeric', month: 'short' });
     return dateLabel(v, i === 0 || d.getMonth() === 0 ? { month: 'short', year: 'numeric' } : { month: 'short' });
   };
   const brass = cssColor('--brass');
   const muted = cssColor('--muted');
   const font = chartFont();
-  wealthChart = new Chart(canvas.getContext('2d'), {
+  return new Chart(canvas.getContext('2d'), {
     type: 'line',
     data: {
       datasets: [{
@@ -2885,7 +2911,7 @@ async function checkPageVersion() {
   });
   checkPageVersion();
   // Canvas text does not update by itself when the web font arrives.
-  document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked && activeTab === 'overview') { drawWealthChart(); drawSavingsChart(); } });
+  document.fonts.addEventListener('loadingdone', () => { if (vaultUnlocked) drawCharts(); });
   const pass = localStorage.getItem(LS_VAULT_PASS);
   if (!pass) { showUnlockModal(); return; }
   try {
