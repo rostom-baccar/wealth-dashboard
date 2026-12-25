@@ -15,3 +15,5 @@ data/history.json
 stitch-options/
 index.html.bak-phase4
 
+
+node_modules/
