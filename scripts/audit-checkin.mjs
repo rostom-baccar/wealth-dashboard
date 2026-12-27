@@ -375,6 +375,35 @@ test('a reload without balances keeps the date of the ones still shown', () => {
   assert.equal(p.STATE.balanceDate, balances.updatedAt);
   assert.equal(p.STATE.finaryMissing, true);
 });
+test('the smooth trend averages out monthly steps and gives the change per month', () => {
+  const p = load(0);
+  const at = (y, m, d) => +new p.Date(y, m, d);
+  const line = (from, to, step, value) => {
+    const out = [];
+    for (let i = 0; ; i += step) { const x = at(2024, 0, 1 + i); if (x > to) return out; if (x >= from) out.push({ x, y: value(i), real: true }); }
+  };
+  const near = (a, b, within, why) => assert(Math.abs(a - b) <= within, `${why}: ${a} is not ${b}`);
+  // A straight line stays as it is, up to both ends and across clock changes, however uneven the recorded days are.
+  const straight = line(at(2024, 0, 1), at(2025, 0, 1), 29, i => 5000 + 20 * i).concat(line(at(2025, 0, 2), at(2025, 5, 1), 1, i => 5000 + 20 * i));
+  const trend = p.smoothNetWorth(straight);
+  assert.equal(trend.length, 1 + p.dayDiff(new Date(straight[0].x), new Date(straight.at(-1).x)), 'one point per day');
+  assert.equal(trend.at(-1).x, straight.at(-1).x);
+  for (const d of trend) { near(d.y, d.balance, 0.01, 'level'); near(d.rate, 20 * 365.25 / 12, 0.01, 'rate'); }
+  // 1,000 on the first of each month.
+  const steps = [];
+  for (let d = at(2024, 0, 1), i = 0; d <= at(2025, 5, 15); d = at(2024, 0, 1 + ++i)) {
+    const day = new Date(d);
+    steps.push({ x: d, y: 1000 * ((day.getFullYear() - 2024) * 12 + day.getMonth()), real: true });
+  }
+  const smooth = p.smoothNetWorth(steps);
+  smooth.slice(91, -91).forEach(d => near(d.rate, 1000, 25, 'steady saving'));
+  near(smooth.at(-1).rate, 1000, 150, 'latest day');
+  // Days on an unrecorded stretch are marked, the recorded ends are not.
+  const gap = p.smoothNetWorth([{ x: at(2024, 0, 1), y: 1, real: true }, { x: at(2024, 2, 1), y: 2, real: true, gap: true }]);
+  assert.deepEqual([gap[0].real, gap[1].real, gap.at(-1).real], [true, false, true]);
+  assert.equal(p.smoothNetWorth([]).length, 0);
+  assert.equal(p.smoothNetWorth(straight.slice(0, 2)).length, 0, 'under a month');
+});
 test('inline handlers and looked-up ids exist', () => {
   for (const [, fn] of html.matchAll(/ on\w+="(?:if\([^)]*\))?(\w+)\(/g)) assert(script.includes(`function ${fn}(`), fn);
   const ids = new Set([...html.matchAll(/ id="([\w-]+)"/g)].map(m => m[1]));
