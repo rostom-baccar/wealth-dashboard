@@ -375,37 +375,47 @@ test('a reload without balances keeps the date of the ones still shown', () => {
   assert.equal(p.STATE.balanceDate, balances.updatedAt);
   assert.equal(p.STATE.finaryMissing, true);
 });
-test('the smooth trend averages out monthly steps and gives the change per month', () => {
+test('the slope of a period is its real gain per month, and the smooth trend agrees with it', () => {
   const p = load(0);
   const at = (y, m, d) => +new p.Date(y, m, d);
-  const line = (from, to, step, value) => {
-    const out = [];
-    for (let i = 0; ; i += step) { const x = at(2024, 0, 1 + i); if (x > to) return out; if (x >= from) out.push({ x, y: value(i), real: true }); }
-  };
   const near = (a, b, within, why) => assert(Math.abs(a - b) <= within, `${why}: ${a} is not ${b}`);
-  // A straight line stays as it is, up to both ends and across clock changes, however uneven the recorded days are.
-  const straight = line(at(2024, 0, 1), at(2025, 0, 1), 29, i => 5000 + 20 * i).concat(line(at(2025, 0, 2), at(2025, 5, 1), 1, i => 5000 + 20 * i));
-  const trend = p.smoothNetWorth(straight);
-  assert.equal(trend.length, 1 + p.dayDiff(new Date(straight[0].x), new Date(straight.at(-1).x)), 'one point per day');
-  assert.equal(trend.at(-1).x, straight.at(-1).x);
-  for (const d of trend) { near(d.y, d.balance, 0.01, 'level'); near(d.rate, 20 * 365.25 / 12, 0.01, 'rate'); }
-  // 1,000 on the first of each month.
+  const month = 365.25 / 12;
+  // One recorded day in 29, then every day, across clock changes.
+  const straight = [];
+  for (let i = 0; at(2024, 0, 1 + i) <= at(2025, 5, 1); i += i < 348 ? 29 : 1) straight.push({ x: at(2024, 0, 1 + i), y: 5000 + 20 * i, real: true });
+  const days = p.dailyBalances(straight);
+  assert.equal(days.length, 1 + p.dayDiff(new Date(straight[0].x), new Date(straight.at(-1).x)), 'one point per day');
+  assert.equal(days.at(-1).x, straight.at(-1).x);
+  near(p.periodSlope(days).perMonth, 20 * month, 0.01, 'slope');
+  for (const d of p.smoothNetWorth(days)) { near(d.y, d.balance, 0.01, 'level'); near(d.rate, 20 * month, 0.01, 'rate'); }
+
+  // 1,000 on the first of each month, and 900 on the very last day.
   const steps = [];
-  for (let d = at(2024, 0, 1), i = 0; d <= at(2025, 5, 15); d = at(2024, 0, 1 + ++i)) {
-    const day = new Date(d);
-    steps.push({ x: d, y: 1000 * ((day.getFullYear() - 2024) * 12 + day.getMonth()), real: true });
+  for (let i = 0; at(2024, 0, 1 + i) <= at(2025, 5, 15); i++) {
+    const day = new Date(at(2024, 0, 1 + i));
+    steps.push({ x: +day, y: 1000 * ((day.getFullYear() - 2024) * 12 + day.getMonth()), real: true });
   }
-  const smooth = p.smoothNetWorth(steps);
-  smooth.slice(91, -91).forEach(d => near(d.rate, 1000, 25, 'steady saving'));
-  near(smooth.at(-1).rate, 1000, 150, 'latest day');
-  near(p.averageRate(trend), 20 * 365.25 / 12, 0.01, 'average over a straight line');
-  near(p.averageRate(smooth.slice(91, -91)), 1000, 25, 'average over steady saving');
-  assert.equal(p.averageRate(smooth.slice(-1)), null);
+  steps.at(-1).y += 900;
+  const all = p.dailyBalances(steps);
+  for (const count of [92, 366, all.length]) {
+    const period = all.slice(-count);
+    const { gain, perMonth } = p.periodSlope(period);
+    assert.equal(gain, period.at(-1).balance - period[0].balance);
+    near(perMonth, gain / ((count - 1) / month), 0.01, 'gain over the months');
+    const trend = p.smoothNetWorth(period);
+    near(trend[0].y, period[0].balance, 0.01, 'starts at the real balance');
+    near(trend.at(-1).y, period.at(-1).balance, 0.01, 'ends at the real balance');
+    near((trend.at(-1).y - trend[0].y) / (count - 1) * month, perMonth, 0.01, 'same slope');
+    near(trend.reduce((s, d) => s + d.rate, 0) / count, perMonth, perMonth * 0.05, 'the change per month averages to it');
+  }
+  p.smoothNetWorth(all).slice(91, -91).forEach(d => near(d.rate, 1000, 25, 'steady saving'));
+
   // Days on an unrecorded stretch are marked, the recorded ends are not.
-  const gap = p.smoothNetWorth([{ x: at(2024, 0, 1), y: 1, real: true }, { x: at(2024, 2, 1), y: 2, real: true, gap: true }]);
+  const gap = p.dailyBalances([{ x: at(2024, 0, 1), y: 1, real: true }, { x: at(2024, 2, 1), y: 2, real: true, gap: true }]);
   assert.deepEqual([gap[0].real, gap[1].real, gap.at(-1).real], [true, false, true]);
-  assert.equal(p.smoothNetWorth([]).length, 0);
-  assert.equal(p.smoothNetWorth(straight.slice(0, 2)).length, 0, 'under a month');
+  assert.equal(p.dailyBalances([]).length, 0);
+  assert.equal(p.periodSlope(gap.slice(0, 1)), null);
+  assert.equal(p.smoothNetWorth(days.slice(0, 31)).length, 0, 'under a month');
 });
 test('inline handlers and looked-up ids exist', () => {
   for (const [, fn] of html.matchAll(/ on\w+="(?:if\([^)]*\))?(\w+)\(/g)) assert(script.includes(`function ${fn}(`), fn);
