@@ -130,14 +130,17 @@ for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     await smooth.click();
     await drawn(page, 'rateChart');
     assert.equal(await smooth.getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('#rate-head').textContent(), /^\+€\d+ a month/);
+    assert.match(await page.locator('#rate-head').textContent(), /^\+€\d+ a month on average since .+ Latest: \+€\d+\.$/);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(extra <= 0, `${extra}px wider than the screen`);
+    const heads = new Set();
     for (const range of ['3M', 'Max', '1Y']) {
       await page.locator('#range-row').getByRole('button', { name: range }).click();
-      const lefts = await page.evaluate(() => [wealthChart, rateChart].map(c => [c.chartArea.left, c.scales.x.min, c.scales.x.max].join()));
+      const lefts = await page.evaluate(() => [wealthChart, rateChart].map(c => [c.chartArea.left, c.chartArea.right, c.scales.x.min, c.scales.x.max].join()));
       assert.equal(lefts[0], lefts[1], 'the two charts line up');
+      heads.add((await page.locator('#rate-head').textContent()).split('Latest')[0]);
     }
+    assert.equal(heads.size, 2, 'the average follows the range; this history is under a year, so 1Y and Max are the same');
     await page.locator('#wealthChart').hover({ position: { x: 200, y: 100 } });
     await page.waitForFunction(() => wealthChart.tooltip.footer?.length);
     const tip = await page.evaluate(() => ({ body: wealthChart.tooltip.body.flatMap(b => b.lines).join(' | '), footer: wealthChart.tooltip.footer.join() }));

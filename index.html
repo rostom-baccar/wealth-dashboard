@@ -1182,6 +1182,12 @@ function smoothNetWorth(points) {
   });
 }
 
+/** The slope over a whole stretch of the trend: from its first day to its last, in euros per month. */
+function averageRate(trend) {
+  const last = trend.length - 1;
+  return last > 0 ? (trend[last].y - trend[0].y) / last * 365.25 / 12 : null;
+}
+
 /** What the lines on the history chart are based on, for the points in view. */
 function historyNote(points) {
   const day = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -2088,18 +2094,21 @@ function drawWealthChart() {
   const showDays = !projecting && wealthRange === '3m';
   if (!trend.length) { wealthChart = netWorthLineChart(canvas, { points, min, projecting, showDays }); return; }
 
-  const now = trend[trend.length - 1].rate;
+  const average = averageRate(trend);
+  const since = new Date(trend[0].x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   rateWrap.hidden = false;
-  document.getElementById('rate-head').innerHTML = `<strong class="blur-val">${fmtDelta(now, null)}</strong> a month at the latest trend.`;
+  document.getElementById('rate-head').innerHTML = `<strong class="blur-val">${fmtDelta(average, null)}</strong> a month on average since ${since}. ` +
+    `<span>Latest: ${blur(fmtDelta(trend[trend.length - 1].rate, null))}.</span>`;
   const perMonth = v => (anonMode ? '•••' : fmtDelta(v, null)) + ' a month';
-  // Same left margin on both charts, so a day is at the same place in each.
-  const axisWidth = 72;
+  // Same margins on both charts, so a day is at the same place in each. The right one holds the average.
+  const margins = { axisWidth: 72, padRight: 52 };
   wealthChart = netWorthLineChart(canvas, {
-    points: trend, balances: trend.map(p => ({ x: p.x, y: p.balance, real: p.real })), min, showDays, axisWidth,
+    // The fitted line can dip just under zero where the balances start from nothing.
+    points: trend.map(p => ({ ...p, y: Math.max(0, p.y) })), balances: trend.map(p => ({ x: p.x, y: p.balance, real: p.real })), min, showDays, ...margins,
     footer: i => perMonth(trend[i].rate),
   });
   rateChart = netWorthLineChart(document.getElementById('rateChart'), {
-    points: trend.map(p => ({ x: p.x, y: p.rate, real: p.real })), min, showDays, axisWidth, fromZero: true, valueLabel: perMonth,
+    points: trend.map(p => ({ x: p.x, y: p.rate, real: p.real })), min, showDays, ...margins, fromZero: true, valueLabel: perMonth, average,
   });
 }
 
@@ -2123,10 +2132,11 @@ function drawTargetChart() {
  * Net worth as a line, with an optional dashed `plan`. x is a time, or a year when `projecting`.
  * `showDays` labels every tick with its day. `balances` is a quiet grey line behind `points`, on the same days.
  * `footer` gives the last tooltip line for a point, `valueLabel` replaces the plain amount in the tooltip.
+ * `average` draws a dashed line at that value.
  */
 function netWorthLineChart(canvas, {
   points, plan = [], balances = [], min, max = points[points.length - 1]?.x, projecting = false, showDays = false,
-  axisWidth = null, fromZero = false, valueLabel = fmtAxis, footer = null,
+  axisWidth = null, padRight = 8, fromZero = false, valueLabel = fmtAxis, footer = null, average = null,
 }) {
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
   const tickLabel = (v, i) => {
@@ -2195,10 +2205,10 @@ function netWorthLineChart(canvas, {
         segment: dashUnrecorded,
       }],
     },
-    plugins: [crosshairPlugin],
+    plugins: average == null ? [crosshairPlugin] : [crosshairPlugin, averageLinePlugin(average)],
     options: {
       responsive: true,
-      layout: { padding: { top: 8, right: 8 } },
+      layout: { padding: { top: 8, right: padRight } },
       maintainAspectRatio: false,
       animation: false,
       interaction: { mode: balances.length ? 'index' : 'nearest', intersect: false, axis: 'x' },

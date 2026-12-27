@@ -398,6 +398,9 @@ test('the smooth trend averages out monthly steps and gives the change per month
   const smooth = p.smoothNetWorth(steps);
   smooth.slice(91, -91).forEach(d => near(d.rate, 1000, 25, 'steady saving'));
   near(smooth.at(-1).rate, 1000, 150, 'latest day');
+  near(p.averageRate(trend), 20 * 365.25 / 12, 0.01, 'average over a straight line');
+  near(p.averageRate(smooth.slice(91, -91)), 1000, 25, 'average over steady saving');
+  assert.equal(p.averageRate(smooth.slice(-1)), null);
   // Days on an unrecorded stretch are marked, the recorded ends are not.
   const gap = p.smoothNetWorth([{ x: at(2024, 0, 1), y: 1, real: true }, { x: at(2024, 2, 1), y: 2, real: true, gap: true }]);
   assert.deepEqual([gap[0].real, gap[1].real, gap.at(-1).real], [true, false, true]);
