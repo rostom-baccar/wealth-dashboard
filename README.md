@@ -85,7 +85,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Three key figures: expected for the PEA, PEA gain, Livret A buffer. Expected for the PEA is the BoursoBank LDDS balance logged in the Savings profile, shown as it is
 - Pay cycles start on payday, except December's, which starts on the 26th
 - **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request
-- **Smooth** (net worth history): the slope of the selected range, from its first balance to its last, as a straight line with its euros per month and total gain. Also the averaged balance, with its own slope over time as the change per month. Both start and end at the real balances and use only the selected range
+- **Smooth** (net worth history): the averaged balance, and the net worth growth over the selected range as a straight line from its first recorded balance to its last, in euros per month. The total gain is split into money saved (counted as in Saved per month) and the rest: market gains, interest and PEE
 - **Saved per month** (Overview): PEA deposits plus Livret A deposits minus withdrawals, by calendar month, with the average of the full months as a line. Market gains and interest are left out. It needs `livretDaily` in the balances file
 - **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle
 - A label per data source (green, yellow, red) and a **Fix** button, see [SETUP-REFRESH.md](./SETUP-REFRESH.md)
