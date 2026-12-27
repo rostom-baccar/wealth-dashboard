@@ -387,7 +387,7 @@ test('the slope of a period is its real gain per month, and the smooth trend agr
   assert.equal(days.length, 1 + p.dayDiff(new Date(straight[0].x), new Date(straight.at(-1).x)), 'one point per day');
   assert.equal(days.at(-1).x, straight.at(-1).x);
   near(p.periodSlope(days).perMonth, 20 * month, 0.01, 'slope');
-  for (const d of p.smoothNetWorth(days)) { near(d.y, d.balance, 0.01, 'level'); near(d.rate, 20 * month, 0.01, 'rate'); }
+  for (const d of p.smoothNetWorth(days)) near(d.y, d.balance, 0.01, 'level');
 
   // 1,000 on the first of each month, and 900 on the very last day.
   const steps = [];
@@ -406,9 +406,7 @@ test('the slope of a period is its real gain per month, and the smooth trend agr
     near(trend[0].y, period[0].balance, 0.01, 'starts at the real balance');
     near(trend.at(-1).y, period.at(-1).balance, 0.01, 'ends at the real balance');
     near((trend.at(-1).y - trend[0].y) / (count - 1) * month, perMonth, 0.01, 'same slope');
-    near(trend.reduce((s, d) => s + d.rate, 0) / count, perMonth, perMonth * 0.05, 'the change per month averages to it');
   }
-  p.smoothNetWorth(all).slice(91, -91).forEach(d => near(d.rate, 1000, 25, 'steady saving'));
 
   // Days on an unrecorded stretch are marked, the recorded ends are not.
   const gap = p.dailyBalances([{ x: at(2024, 0, 1), y: 1, real: true }, { x: at(2024, 2, 1), y: 2, real: true, gap: true }]);
@@ -416,6 +414,21 @@ test('the slope of a period is its real gain per month, and the smooth trend agr
   assert.equal(p.dailyBalances([]).length, 0);
   assert.equal(p.periodSlope(gap.slice(0, 1)), null);
   assert.equal(p.smoothNetWorth(days.slice(0, 31)).length, 0, 'under a month');
+});
+test('what was saved since a day matches the monthly savings', () => {
+  const p = load('2026-12-24T10:00:00');
+  p.applySnapshotData({ transactions: [], balances: { ...balances, livretA: 8200,
+    peaContributions: [{ date: '2026-01-10', amount: 4000 }, { date: '2026-06-10', amount: 6000 }],
+    livretDaily: [{ date: '2025-11-20', balance: 7000 }, { date: '2025-12-31', balance: 7100, interest: 100 },
+      { date: '2026-01-10', balance: 5000 }, { date: '2026-09-01', balance: 8000 }] } });
+  const since = (y, m, d) => p.savedSince(+new p.Date(y, m, d));
+  assert.equal(since(2025, 11, 1), 11100, 'interest left out, the last movement comes from the current balance');
+  assert.equal(since(2025, 10, 30), p.monthlySavings().reduce((s, m) => s + m.total, 0));
+  assert.equal(since(2026, 0, 9), 11100, 'a deposit after the day counts');
+  assert.equal(since(2026, 0, 10), 9200, 'one on the day is already in its balance');
+  assert.equal(since(2025, 10, 1), null, 'before the records');
+  p.STATE.livretDaily = [];
+  assert.equal(since(2026, 0, 1), null);
 });
 test('inline handlers and looked-up ids exist', () => {
   for (const [, fn] of html.matchAll(/ on\w+="(?:if\([^)]*\))?(\w+)\(/g)) assert(script.includes(`function ${fn}(`), fn);

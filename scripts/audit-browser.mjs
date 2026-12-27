@@ -123,40 +123,42 @@ for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
 }
 
 for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
-  test(`${device}: Smooth adds the change per month, survives a reload and hides amounts`, size, async page => {
+  test(`${device}: Smooth shows the growth and its parts, survives a reload and hides amounts`, size, async page => {
     await unlock(page);
     const smooth = page.getByRole('button', { name: 'Smooth' });
-    assert.equal(await page.locator('#rate-wrap').isVisible(), false);
+    const head = page.locator('#slope-head');
+    assert.equal(await head.isVisible(), false);
     await smooth.click();
-    await drawn(page, 'rateChart');
+    await drawn(page, 'wealthChart');
     assert.equal(await smooth.getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('#slope-head').textContent(), /^\+€[\d\s]+ a month on average\. \+€[\d\s]+ since \d+ \w+ \d{4}\.$/);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(extra <= 0, `${extra}px wider than the screen`);
     const heads = new Set();
     for (const range of ['3M', 'Max', '1Y']) {
       await page.locator('#range-row').getByRole('button', { name: range }).click();
-      const lefts = await page.evaluate(() => [wealthChart, rateChart].map(c => [c.chartArea.left, c.chartArea.right, c.scales.x.min, c.scales.x.max].join()));
-      assert.equal(lefts[0], lefts[1], 'the two charts line up');
-      heads.add(await page.locator('#slope-head').textContent());
+      const text = await head.textContent();
+      const parts = text.match(/^[+−]€[\d\s]+ net worth growth a month\. ([+−]€[\d\s]+) since \d+ \w+ \d{4}: ([+−]€[\d\s]+) saved, ([+−]€[\d\s]+) market gains, interest and PEE\.$/);
+      assert(parts, text);
+      const [gain, saved, rest] = parts.slice(1).map(v => (v[0] === '−' ? -1 : 1) * v.replace(/\D/g, ''));
+      assert.equal(saved + rest, gain, 'the parts add up');
+      heads.add(text);
     }
-    assert.equal(heads.size, 2, 'the slope follows the range; this history is under a year, so 1Y and Max are the same');
+    assert.equal(heads.size, 2, 'the growth follows the range; this history is under a year, so 1Y and Max are the same');
     await page.locator('#wealthChart').hover({ position: { x: 200, y: 100 } });
-    await page.waitForFunction(() => wealthChart.tooltip.footer?.length);
-    const tip = await page.evaluate(() => ({ body: wealthChart.tooltip.body.flatMap(b => b.lines).join(' | '), footer: wealthChart.tooltip.footer.join() }));
-    assert.match(tip.body, /^Trend €[\d,.\s]+ \| Balance €[\d,.\s]+$/);
-    assert.match(tip.footer, /^\+€[\d\s]+ a month$/);
+    await page.waitForFunction(() => wealthChart.tooltip.body?.length);
+    const tip = await page.evaluate(() => wealthChart.tooltip.body.flatMap(b => b.lines).join(' | '));
+    assert.match(tip, /^Trend €[\d\s]+ \| Balance €[\d\s]+$/);
     if (shots) await page.screenshot({ path: path.join(shots, `${device}-smooth.png`), fullPage: true });
     await page.getByRole('button', { name: 'Projection' }).click();
-    for (const id of ['#rate-wrap', '#slope-head']) assert.equal(await page.locator(id).isVisible(), false);
+    assert.equal(await head.isVisible(), false);
     assert.equal(await smooth.isVisible(), false);
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await page.evaluate(() => { anonMode = true; drawWealthChart(); });
     await page.locator('#wealthChart').hover({ position: { x: 150, y: 90 } });
-    await page.waitForFunction(() => wealthChart.tooltip.footer?.length);
-    assert.doesNotMatch(await page.evaluate(() => wealthChart.tooltip.footer.join()), /\d/);
+    await page.waitForFunction(() => wealthChart.tooltip.body?.length);
+    assert.doesNotMatch(await page.evaluate(() => wealthChart.tooltip.body.flatMap(b => b.lines).join()), /\d/);
     await page.reload();
-    await drawn(page, 'rateChart');
+    await head.waitFor();
   });
 }
 
