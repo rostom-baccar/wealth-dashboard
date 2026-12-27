@@ -481,7 +481,7 @@ const TARGET_FIRST_YEAR = 2027;
 const TARGET_TOLERANCE = 50;
 /** Livret A rate since 1 Aug 2026 — update when the state changes it (1 Feb / 1 Aug). */
 const LIVRET_RATE = 0.017;
-/** Finary syncs daily; the wallet export is manual, so it gets more slack. */
+/** Finary is copied at least daily; the wallet export is manual, so it gets more slack. */
 const FINARY_STALE_HOURS = 36;
 const SPEND_STALE_HOURS = 72;
 /** Finary's own connections to the banks, and the daily points of the history, can miss a weekend. */
@@ -489,6 +489,8 @@ const BANK_STALE_HOURS = 72;
 const HISTORY_STALE_DAYS = 3;
 /** After a reload this recent, Fix goes straight to the steps that are left. */
 const RELOAD_FRESH_MS = 5 * 60000;
+/** Coming back to a page left open reloads the data when the last try is older than this. */
+const RETURN_RELOAD_MS = 15 * 60000;
 /** The folder of WalletExport.gs. Only its owner can open it. */
 const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1npXyzRNG1e41XoQ6v5wfTq78UT1hn-L_';
 const NEEDED_BUDGETS = ['Food & Groceries'];
@@ -1730,16 +1732,16 @@ function dataSources() {
   if (STATE.finaryMissing) {
     addIssue('finary', 'Finary', 'err', 'failed to load', 'The data came without Finary balances. Check that finary-balances.json is in the Drive folder.', folder);
   } else if (older(STATE.balanceDate, FINARY_STALE_HOURS)) {
-    addIssue('finary', 'Finary', 'warn', age(STATE.balanceDate), 'The balances loaded, but they are old. This page cannot reach Finary: a daily task copies the balances to Drive around 08:13. If it was missed, ask Claude in your Wealth project to sync Finary, then press Refresh.', askSync);
+    addIssue('finary', 'Finary', 'warn', age(STATE.balanceDate), 'The balances loaded, but they are old. This page cannot reach Finary: a scheduled Claude task copies the balances to Drive. If it was missed, ask Claude in your Wealth project to sync Finary, then press Refresh.', askSync);
   } else {
-    add('finary', 'Finary', 'ok', age(STATE.balanceDate), 'PEA, Livret A and PEE balances, copied from Finary once a day.');
+    add('finary', 'Finary', 'ok', age(STATE.balanceDate), 'PEA, Livret A and PEE balances. The age is that of the last copy from Finary.');
   }
 
   if (!STATE.finaryMissing) {
     if (older(STATE.bankSyncedAt, BANK_STALE_HOURS)) {
       addIssue('banks', 'Banks to Finary', 'warn', age(STATE.bankSyncedAt), hoursSince(STATE.bankSyncedAt) == null
-        ? 'The Finary data does not say when your banks were last reached. The next daily copy should fill this in.'
-        : 'Finary has not reached at least one of your banks since then, so its balance may be old. Reconnect that bank in Finary. The next daily copy brings it here.',
+        ? 'The Finary data does not say when your banks were last reached. The next copy should fill this in.'
+        : 'Finary has not reached at least one of your banks since then, so its balance may be old. Reconnect that bank in Finary. The next copy brings it here.',
       { label: 'Open Finary', href: 'https://app.finary.com' });
     } else {
       add('banks', 'Banks to Finary', 'ok', age(STATE.bankSyncedAt), 'When Finary last reached your banks. With several, this is the oldest.');
@@ -1774,7 +1776,7 @@ function dataSources() {
   } else {
     const day = lastDay.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     const late = dayDiff(lastDay, new Date().setHours(0, 0, 0, 0)) > HISTORY_STALE_DAYS;
-    if (late) addIssue('history', 'History', 'warn', `stops ${day}`, 'The chart has no recorded balance after that day. The same daily task as Finary adds one each morning.', askSync);
+    if (late) addIssue('history', 'History', 'warn', `stops ${day}`, 'The chart has no recorded balance after that day. The same task that copies Finary adds one each day.', askSync);
     else add('history', 'History', 'ok', 'up to date', `Net worth history from your bank statements, then Finary. Last recorded day: ${day}.`);
   }
 
@@ -2327,6 +2329,14 @@ async function fetchLiveSnapshotFromAppsScript() {
   return data;
 }
 
+/** A page left open keeps old numbers, so load the latest when you come back to it. */
+function refreshOnReturn() {
+  if (!vaultUnlocked || !getExportWebAppUrl() || live.state === 'loading') return;
+  if (live.at && Date.now() - live.at < RETURN_RELOAD_MS) return;
+  if (document.getElementById('modal-overlay')?.style.display === 'flex') return;
+  refreshAll();
+}
+
 async function refreshAll() {
   if (live.state === 'loading') return;
   if (!getExportWebAppUrl()) {
@@ -2352,7 +2362,7 @@ async function refreshAll() {
   } catch (e) {
     console.warn('Refresh failed:', e);
     if (!vaultUnlocked || (live !== run && live.state !== 'ok')) return;
-    live = { state: 'failed', message: String(e.message || e).slice(0, 160), fromScript: !!e.fromScript };
+    live = { state: 'failed', at: Date.now(), message: String(e.message || e).slice(0, 160), fromScript: !!e.fromScript };
     renderStatus();
   } finally {
     btn.classList.remove('refreshing');
@@ -2908,6 +2918,7 @@ async function checkPageVersion() {
     if (document.hidden) return;
     if (vaultUnlocked) renderStatus();
     checkPageVersion();
+    refreshOnReturn();
   });
   checkPageVersion();
   // Canvas text does not update by itself when the web font arrives.

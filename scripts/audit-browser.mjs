@@ -140,6 +140,24 @@ test('Remember this device survives a reload, and Lock forgets it', DESKTOP, asy
   assert.equal(await page.evaluate(() => localStorage.getItem('dashboard_vault_pass')), null);
 });
 
+test('Coming back to an open page reloads old data, but not recent data', DESKTOP, async page => {
+  await unlock(page);
+  await page.locator('#app-shell').waitFor();
+  const calls = await page.evaluate(() => {
+    let n = 0;
+    getExportWebAppUrl = () => 'made-up';
+    refreshAll = () => { n++; };
+    const back = minutes => {
+      live = { state: 'ok', at: Date.now() - minutes * 60000 };
+      n = 0;
+      document.dispatchEvent(new Event('visibilitychange'));
+      return n;
+    };
+    return [back(1), back(20)];
+  });
+  assert.deepEqual(calls, [0, 1]);
+});
+
 await Promise.all(running);
 await browser.close();
 server.close();

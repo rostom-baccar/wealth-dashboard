@@ -32,8 +32,8 @@ The labels at the top show the state of each source (see below).
 The browser **cannot** log into Finary (no MCP / OAuth from GitHub Pages). **Refresh** only merges Drive’s `finary-balances.json`.
 
 Workflow:
-1. A daily Claude task (08:13 Paris) copies Finary to Drive. To do it sooner, ask Claude or Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
-2. Click **Refresh** on the dashboard so Apps Script merges the new file.
+1. A scheduled Claude task copies Finary to Drive. To do it sooner, ask Claude or Cursor to **sync Finary** (pulls live PEA / Livret → overwrites Drive `finary-balances.json`, keeps PEE / contributions / history).
+2. The dashboard loads the new file when you open it, when you come back to it after 15 minutes, or when you click **Refresh**.
 
 ## Source labels and Fix
 
