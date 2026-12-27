@@ -188,6 +188,8 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .savings-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:14px;color:var(--muted)}
 .savings-head[hidden]{display:none}
 .savings-head .blur-val{white-space:nowrap}
+.savings-head .figure{margin-right:22px}
+.savings-head .parts{flex-basis:100%}
 .savings-head strong{font-family:var(--serif);font-size:30px;font-weight:400;letter-spacing:-0.02em;line-height:1.2;color:var(--text)}
 .page-version{padding:24px 0}
 .muted{color:var(--muted)}
@@ -2042,8 +2044,8 @@ const crosshairPlugin = {
   },
 };
 
-/** The straight line from the first balance to the last, with its slope written on the side the curve leaves free. */
-function slopeLinePlugin(points, balances, label) {
+/** The straight line from the first balance to the last, with `lines` of text on the side the curve leaves free. */
+function slopeLinePlugin(points, balances, lines) {
   return {
     id: 'slopeLine',
     afterDatasetsDraw({ ctx, chartArea, scales }) {
@@ -2063,18 +2065,19 @@ function slopeLinePlugin(points, balances, label) {
       const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
       const above = scales.y.getPixelForValue(mid.y) >= y;
       ctx.font = `600 13px ${cssColor('--font')}`;
-      const width = ctx.measureText(label).width + 16, height = 24;
+      const width = Math.max(...lines.map(l => ctx.measureText(l).width)) + 16, height = lines.length * 18 + 8;
       // To the left when above a rising line, to the right when below it, so the label clears the line itself.
-      const left = above === (y1 <= y0) ? x - width - 6 : x + 6;
+      const beside = above === (y1 <= y0) ? x - width - 6 : x + 6;
+      const left = Math.max(chartArea.left, Math.min(chartArea.right - width, beside));
       const top = Math.max(chartArea.top, Math.min(chartArea.bottom - height, above ? y - height - 6 : y + 6));
       ctx.setLineDash([]);
       ctx.fillStyle = cssColor('--raised');
       ctx.beginPath();
-      ctx.roundRect(Math.max(chartArea.left, left), top, width, height, 6);
+      ctx.roundRect(left, top, width, height, 6);
       ctx.fill();
       ctx.fillStyle = cssColor('--text');
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, Math.max(chartArea.left, left) + 8, top + height / 2 + 1);
+      lines.forEach((l, i) => ctx.fillText(l, left + 8, top + 14 + i * 18));
       ctx.restore();
     },
   };
@@ -2160,15 +2163,15 @@ function drawWealthChart() {
   const since = new Date(trend[0].x).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   // The parts are rounded so that they add up to the gain shown.
   const saved = savedSince(trend[0].x);
-  const split = saved == null ? '' : `: ${blur(fmtDelta(Math.round(saved), null))} saved, ` +
-    `${blur(fmtDelta(Math.round(period.gain) - Math.round(saved), null))} market gains, interest and PEE`;
+  const split = saved == null ? '' : `<span class="parts">${blur(fmtDelta(Math.round(saved), null))} saved, ` +
+    `${blur(fmtDelta(Math.round(period.gain) - Math.round(saved), null))} market gains, interest and PEE.</span>`;
   slopeHead.hidden = false;
-  slopeHead.innerHTML = `<strong class="blur-val">${fmtDelta(period.perMonth, null)}</strong> net worth growth a month. ` +
-    `<span>${blur(fmtDelta(period.gain, null))} since ${since}${split}.</span>`;
+  slopeHead.innerHTML = `<span class="figure"><strong class="blur-val">${fmtDelta(period.gain, null)}</strong> growth since ${since}</span> ` +
+    `<span class="figure"><strong class="blur-val">${fmtDelta(period.perMonth, null)}</strong> a month</span> ${split}`;
   wealthChart = netWorthLineChart(canvas, {
     // The averaged line can dip just under zero where the balances start from nothing.
     points: trend.map(p => ({ ...p, y: Math.max(0, p.y) })), balances: trend.map(p => ({ x: p.x, y: p.balance, real: p.real })), min, showDays,
-    slopeLabel: (anonMode ? '•••' : fmtDelta(period.perMonth, null)) + ' a month',
+    slopeLabel: anonMode ? ['•••'] : [fmtDelta(period.gain, null), `${fmtDelta(period.perMonth, null)} a month`],
   });
 }
 
@@ -2191,11 +2194,11 @@ function drawTargetChart() {
 /**
  * Net worth as a line, with an optional dashed `plan`. x is a time, or a year when `projecting`.
  * `showDays` labels every tick with its day. `balances` is a quiet grey line behind `points`, on the same days.
- * `slopeLabel` draws the straight line between the ends of `balances`, with that text.
+ * `slopeLabel` draws the straight line between the ends of `balances`, with those lines of text.
  */
 function netWorthLineChart(canvas, {
   points, plan = [], balances = [], min, max = points[points.length - 1]?.x, projecting = false, showDays = false,
-  slopeLabel = null,
+  slopeLabel = [],
 }) {
   const dateLabel = (v, opts) => (projecting ? String(Math.round(v)) : new Date(v).toLocaleDateString('en-GB', opts));
   const tickLabel = (v, i) => {
@@ -2264,7 +2267,7 @@ function netWorthLineChart(canvas, {
         segment: dashUnrecorded,
       }],
     },
-    plugins: [crosshairPlugin].concat(slopeLabel == null ? [] : slopeLinePlugin(points, balances, slopeLabel)),
+    plugins: [crosshairPlugin].concat(!slopeLabel.length ? [] : slopeLinePlugin(points, balances, slopeLabel)),
     options: {
       responsive: true,
       layout: { padding: { top: 8, right: 8 } },
@@ -2352,11 +2355,11 @@ function drawSavingsChart() {
   if (missing) { note.textContent = 'No Livret A movements loaded yet. Press Refresh to load them.'; return; }
 
   const monthName = (at, month = 'short') => new Date(at).toLocaleDateString('en-GB', { month, year: 'numeric' });
-  head.innerHTML = `<strong class="blur-val">${fmtSigned(average)}</strong> saved a month on average. ` +
-    `<span>${blur(fmtSigned(total))} over ${plural(full.length, 'month')}, ${monthName(full[0].at)} to ${monthName(full[full.length - 1].at)}.</span>`;
+  head.innerHTML = `<span class="figure"><strong class="blur-val">${fmtSigned(total)}</strong> saved, ${monthName(full[0].at)} to ${monthName(full[full.length - 1].at)}</span> ` +
+    `<span class="figure"><strong class="blur-val">${fmtSigned(average)}</strong> a month on average</span>`;
   const running = months.find(m => m.partial);
   note.innerHTML = 'Money added to your PEA and Livret A, minus withdrawals. Market gains, interest and PEE are not counted, so this differs from net worth growth.' +
-    (running ? ` ${monthName(running.at, 'long')} so far: ${blur(fmtSigned(running.total))}, not in the average yet.` : '');
+    (running ? ` ${monthName(running.at, 'long')} so far: ${blur(fmtSigned(running.total))}, not counted in these figures yet.` : '');
   if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
 
   const muted = cssColor('--muted');

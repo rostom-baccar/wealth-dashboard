@@ -137,7 +137,7 @@ for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     for (const range of ['3M', 'Max', '1Y']) {
       await page.locator('#range-row').getByRole('button', { name: range }).click();
       const text = await head.textContent();
-      const parts = text.match(/^[+−]€[\d\s]+ net worth growth a month\. ([+−]€[\d\s]+) since \d+ \w+ \d{4}: ([+−]€[\d\s]+) saved, ([+−]€[\d\s]+) market gains, interest and PEE\.$/);
+      const parts = text.match(/^([+−]€[\d\s]+) growth since \d+ \w+ \d{4} [+−]€[\d\s]+ a month ([+−]€[\d\s]+) saved, ([+−]€[\d\s]+) market gains, interest and PEE\.$/);
       assert(parts, text);
       const [gain, saved, rest] = parts.slice(1).map(v => (v[0] === '−' ? -1 : 1) * v.replace(/\D/g, ''));
       assert.equal(saved + rest, gain, 'the parts add up');
