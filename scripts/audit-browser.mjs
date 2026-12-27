@@ -130,7 +130,7 @@ for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
     await smooth.click();
     await drawn(page, 'rateChart');
     assert.equal(await smooth.getAttribute('aria-pressed'), 'true');
-    assert.match(await page.locator('#rate-head').textContent(), /^\+€\d+ a month on average since .+ Latest: \+€\d+\.$/);
+    assert.match(await page.locator('#slope-head').textContent(), /^\+€[\d\s]+ a month on average\. \+€[\d\s]+ since \d+ \w+ \d{4}\.$/);
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert(extra <= 0, `${extra}px wider than the screen`);
     const heads = new Set();
@@ -138,17 +138,17 @@ for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) {
       await page.locator('#range-row').getByRole('button', { name: range }).click();
       const lefts = await page.evaluate(() => [wealthChart, rateChart].map(c => [c.chartArea.left, c.chartArea.right, c.scales.x.min, c.scales.x.max].join()));
       assert.equal(lefts[0], lefts[1], 'the two charts line up');
-      heads.add((await page.locator('#rate-head').textContent()).split('Latest')[0]);
+      heads.add(await page.locator('#slope-head').textContent());
     }
-    assert.equal(heads.size, 2, 'the average follows the range; this history is under a year, so 1Y and Max are the same');
+    assert.equal(heads.size, 2, 'the slope follows the range; this history is under a year, so 1Y and Max are the same');
     await page.locator('#wealthChart').hover({ position: { x: 200, y: 100 } });
     await page.waitForFunction(() => wealthChart.tooltip.footer?.length);
     const tip = await page.evaluate(() => ({ body: wealthChart.tooltip.body.flatMap(b => b.lines).join(' | '), footer: wealthChart.tooltip.footer.join() }));
     assert.match(tip.body, /^Trend €[\d,.\s]+ \| Balance €[\d,.\s]+$/);
-    assert.match(tip.footer, /^\+€\d+ a month$/);
+    assert.match(tip.footer, /^\+€[\d\s]+ a month$/);
     if (shots) await page.screenshot({ path: path.join(shots, `${device}-smooth.png`), fullPage: true });
     await page.getByRole('button', { name: 'Projection' }).click();
-    assert.equal(await page.locator('#rate-wrap').isVisible(), false);
+    for (const id of ['#rate-wrap', '#slope-head']) assert.equal(await page.locator(id).isVisible(), false);
     assert.equal(await smooth.isVisible(), false);
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await page.evaluate(() => { anonMode = true; drawWealthChart(); });
