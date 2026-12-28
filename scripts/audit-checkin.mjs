@@ -308,6 +308,36 @@ test('during the year the target stays put, and savings and market are measured 
   const withdrawn = inYear('2027-01-20T10:00:00', { pea: 12000, livretA: 7500, movements: [['2027-01-15', 7500]] });
   assert.equal(withdrawn.saved - withdrawn.due.saved, -500);
 });
+test('monthly progress counts savings against the monthly amount', () => {
+  const p = load('2027-04-10T10:00:00');
+  p.applyBalancesPayload({
+    ...balances, pea: 14100, livretA: 7900, updatedAt: '2027-04-10T07:00:00Z', balanceDate: '2027-04-10T07:00:00Z',
+    nwHistory: [{ date: '2026-12-31', nw: 21000 }],
+    peaContributions: ['2027-01-28', '2027-02-26', '2027-04-02'].map((date, i) => ({ date, amount: [750, 1000, 300][i] })),
+    livretDaily: [{ date: '2026-11-20', balance: 8000 }, { date: '2027-03-15', balance: 7900 }],
+  });
+  const m = p.targetMonths(p.yearTarget());
+  assert.equal(m.months.length, 12);
+  assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.total), [750, 1000, -100, 300, null]);
+  assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.reached), [true, true, false, false, false]);
+  assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.share), [1, 1000 / 750, 0, 0.4, 0]);
+  assert.match(p.progressRing(m.months[1]), /reached.*ring-lap.*133%/);
+  assert.doesNotMatch(p.progressRing(m.months[0]), /ring-lap/);
+  assert.match(p.progressRing(m.months[2]), /0%/);
+  assert.equal(m.over.length, 3, 'the running month is not over');
+  assert.equal(m.running.total, 300);
+  assert.match(p.runningMonthBar(p.yearTarget(), m.running), /April:.*€300.*€450.*20 days left/);
+
+  const q = load('2026-12-28T10:00:00');
+  q.applyBalancesPayload({ ...balances, livretDaily: [{ date: '2026-10-20', balance: 8000 }, { date: '2026-12-20', balance: 8200 }] });
+  const before = q.targetMonths(q.yearTarget());
+  assert.equal(before.running.total, 200, 'the running month shows before the year starts');
+  assert.equal(before.year, 2026, 'until January, the months of this year');
+  assert.deepEqual(Array.from(before.over, x => x.total), [0], 'November');
+  assert.match(q.runningMonthBar(q.yearTarget(), before.running), /December:.*3 days left.*does not count toward 2027/);
+  q.STATE.livretDaily = [];
+  assert.equal(q.targetMonths(q.yearTarget()), null);
+});
 test('the target waits for a balance of the new year, and rolls over', () => {
   const p = load('2027-01-02T10:00:00');
   p.applyBalancesPayload({ ...balances, updatedAt: '2026-12-31T08:00:00Z' });
