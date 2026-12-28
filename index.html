@@ -376,9 +376,15 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
     <div class="block">
       <div class="section-head">
         <h2>Saved per month</h2>
-        <div class="seg" role="group" aria-label="Savings range">
-          <button type="button" data-savings-range="1y" onclick="setSavingsRange('1y')">1Y</button>
-          <button type="button" data-savings-range="max" onclick="setSavingsRange('max')">Max</button>
+        <div class="chart-controls">
+          <div class="seg" role="group" aria-label="What counts as saved">
+            <button type="button" data-savings-view="fresh" onclick="setSavingsView('fresh')">PEA</button>
+            <button type="button" data-savings-view="total" onclick="setSavingsView('total')">PEA + Livret A</button>
+          </div>
+          <div class="seg" role="group" aria-label="Savings range">
+            <button type="button" data-savings-range="1y" onclick="setSavingsRange('1y')">1Y</button>
+            <button type="button" data-savings-range="max" onclick="setSavingsRange('max')">Max</button>
+          </div>
         </div>
       </div>
       <p class="savings-head" id="savings-head"></p>
@@ -547,6 +553,8 @@ let projYears = storedNumber('dashboard_proj_years', 10);
 let projRate = storedNumber('dashboard_proj_rate', null);
 let savingsRange = storedChoice('dashboard_savings_range', ['1y', 'max'], '1y');
 let wealthChart = null;
+// 'fresh': what was left over and moved to the PEA. 'total': PEA and Livret A together.
+let savingsView = storedChoice('dashboard_savings_view', ['fresh', 'total'], 'fresh');
 let savingsChart = null;
 let targetChart = null;
 /** The latest Refresh of this visit: idle, loading, ok or failed. */
@@ -1003,6 +1011,8 @@ function finaryNwHistory() {
  * Market gains and Livret A interest are not savings, so they are left out. Moving money from the Livret A
  * to the PEA cancels out. `livretDaily` is [{ date, balance, interest? }], one entry per day with a movement;
  * `interest` is the part of that day's change that the bank paid.
+ * `fresh` is the PEA part without the deposits paid by a Livret A withdrawal of the same day: what was left at the
+ * end of the month and moved to the PEA.
  * The last month is still running (`partial`): it ends when the bank has been read in a later month.
  */
 function monthlySavings() {
@@ -1020,11 +1030,23 @@ function monthlySavings() {
   const months = new Map();
   const key = d => d.getFullYear() * 12 + d.getMonth();
   for (let k = key(days[0].date) + 1; k <= key(until); k++) {
-    months.set(k, { at: +new Date(Math.floor(k / 12), k % 12, 1), pea: 0, livret: 0, partial: k === key(until) });
+    months.set(k, { at: +new Date(Math.floor(k / 12), k % 12, 1), pea: 0, livret: 0, fresh: 0, partial: k === key(until) });
   }
   const add = (date, account, amount) => { const m = months.get(key(date)); if (m) m[account] += amount; };
-  days.slice(1).forEach((d, i) => add(d.date, 'livret', d.balance - days[i].balance - d.interest));
-  peaContributionEvents().forEach(c => add(c.date, 'pea', c.amount));
+  const withdrawn = new Map();
+  days.slice(1).forEach((d, i) => {
+    const change = d.balance - days[i].balance - d.interest;
+    add(d.date, 'livret', change);
+    if (change < 0) withdrawn.set(localDayStr(d.date), -change);
+  });
+  // Largest first, so a small deposit does not use up the withdrawal that paid for a big one.
+  peaContributionEvents().sort((a, b) => b.amount - a.amount).forEach(c => {
+    add(c.date, 'pea', c.amount);
+    const day = localDayStr(c.date);
+    const left = withdrawn.get(day) || 0;
+    if (c.amount > 0 && left > c.amount - 0.005) withdrawn.set(day, left - c.amount);
+    else add(c.date, 'fresh', c.amount);
+  });
   return [...months.values()].map(m => ({ ...m, total: m.pea + m.livret }));
 }
 
@@ -1045,10 +1067,13 @@ function savedSince(from) {
 }
 
 /** The months to show, and the average over the full ones: the last 12, or all of them. */
-function savingsSummary(range) {
-  const all = monthlySavings();
+function savingsSummary(range, view = 'total') {
+  const months = monthlySavings();
+  // The PEA alone starts with its first deposit: the years before it would pull the average down.
+  const first = months.findIndex(m => m.pea);
+  const all = view === 'fresh' ? (first < 0 ? [] : months.slice(first)) : months;
   const full = all.filter(m => !m.partial).slice(range === 'max' ? 0 : -12);
-  const total = full.reduce((s, m) => s + m.total, 0);
+  const total = full.reduce((s, m) => s + m[view], 0);
   return { full, months: full.concat(all.filter(m => m.partial)), total, average: full.length ? total / full.length : null };
 }
 
@@ -2424,6 +2449,12 @@ function goalLinePlugin(goal) {
   };
 }
 
+function setSavingsView(view) {
+  savingsView = view;
+  localStorage.setItem('dashboard_savings_view', view);
+  drawSavingsChart();
+}
+
 /** The average, as a dashed line across the whole chart. Its value sits in the right margin, clear of the bars. */
 function averageLinePlugin(average) {
   return {
@@ -2453,32 +2484,48 @@ function drawSavingsChart() {
   if (!canvas) return;
   if (savingsChart) { savingsChart.destroy(); savingsChart = null; }
   document.querySelectorAll('[data-savings-range]').forEach(b => b.classList.toggle('on', b.dataset.savingsRange === savingsRange));
-  const { full, months, total, average } = savingsSummary(savingsRange);
+  document.querySelectorAll('[data-savings-view]').forEach(b => b.classList.toggle('on', b.dataset.savingsView === savingsView));
+  const fresh = savingsView === 'fresh';
+  const saved = m => m[savingsView];
+  const { full, months, total, average } = savingsSummary(savingsRange, savingsView);
   const head = document.getElementById('savings-head');
   const note = document.getElementById('savings-note');
   const missing = average == null;
   head.hidden = missing;
   document.getElementById('savings-wrap').hidden = missing;
-  if (missing) { note.textContent = 'No Livret A movements loaded yet. Press Refresh to load them.'; return; }
+  if (missing) {
+    note.textContent = fresh && monthlySavings().length ? 'No full month since your first PEA deposit yet.'
+      : 'No Livret A movements loaded yet. Press Refresh to load them.';
+    return;
+  }
 
   const monthName = (at, month = 'short') => new Date(at).toLocaleDateString('en-GB', { month, year: 'numeric' });
-  head.innerHTML = `<span class="figure"><strong class="blur-val">${fmtSigned(total)}</strong> saved, ${monthName(full[0].at)} to ${monthName(full[full.length - 1].at)}</span> ` +
-    `<span class="figure"><strong class="blur-val">${fmtSigned(average)}</strong> a month on average</span>`;
   const running = months.find(m => m.partial);
-  note.innerHTML = 'Money added to your PEA and Livret A, minus withdrawals. Market gains, interest and PEE are not counted, so this differs from net worth growth.' +
-    (running ? ` ${monthName(running.at, 'long')} so far: ${blur(fmtSigned(running.total))}, not counted in these figures yet.` : '');
+  const span = `${monthName(full[0].at)} to ${monthName(full[full.length - 1].at)}`;
+  const figure = (amount, text) => `<span class="figure"><strong class="blur-val">${fmtSigned(amount)}</strong> ${text}</span> `;
+  if (fresh) {
+    // The money moves at the end of the month. Until then, the month before is the one to show.
+    const latest = running && running.fresh ? running : full[full.length - 1];
+    head.innerHTML = figure(latest.fresh, `moved to your PEA in ${monthName(latest.at, 'long')}`) + figure(average, `a month on average, ${span}`);
+    note.textContent = 'Money moved to your PEA, such as what was left on your BoursoBank LDDS. Deposits paid from your Livret A the same day are not counted.' +
+      (running ? ` ${monthName(running.at, 'long')} is not in the average yet.` : '');
+  } else {
+    head.innerHTML = figure(total, `saved, ${span}`) + figure(average, 'a month on average');
+    note.innerHTML = 'Money added to your PEA and Livret A, minus withdrawals. Market gains, interest and PEE are not counted, so this differs from net worth growth.' +
+      (running ? ` ${monthName(running.at, 'long')} so far: ${blur(fmtSigned(running.total))}, not counted in these figures yet.` : '');
+  }
   if (typeof Chart === 'undefined') { note.textContent = 'The chart library did not load. Reload the page to try again.'; return; }
 
   const muted = cssColor('--muted');
   const brass = cssColor('--brass');
-  const color = m => (m.total < 0 ? cssColor('--bad') : brass);
+  const color = m => (saved(m) < 0 ? cssColor('--bad') : brass);
   savingsChart = new Chart(canvas.getContext('2d'), {
     type: 'bar',
     data: {
       labels: months.map(m => m.at),
       datasets: [{
         label: 'Saved',
-        data: months.map(m => Math.round(m.total)),
+        data: months.map(m => Math.round(saved(m))),
         // The running month is an outline: it is not final.
         backgroundColor: months.map(m => (m.partial ? 'transparent' : color(m))),
         borderColor: months.map(color),
@@ -2510,7 +2557,9 @@ function drawSavingsChart() {
               if (!items.length || anonMode) return '';
               const m = months[items[0].dataIndex];
               const part = v => (Math.round(v) ? fmtDelta(v, null) : fmt(0));
-              return [`PEA ${part(m.pea)}`, `Livret A ${part(m.livret)}`];
+              if (!fresh) return [`PEA ${part(m.pea)}`, `Livret A ${part(m.livret)}`];
+              const moved = m.pea - m.fresh;
+              return Math.round(moved) ? `${fmt(moved)} more came from your Livret A` : '';
             },
           },
         },
@@ -2524,7 +2573,8 @@ function drawSavingsChart() {
             callback: (_, i) => {
               const d = new Date(months[i].at);
               if (months.length > 24) return d.getMonth() === 0 ? String(d.getFullYear()) : null;
-              return d.toLocaleDateString('en-GB', i === 0 || d.getMonth() === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' });
+              const name = d.toLocaleDateString('en-GB', i === 0 || d.getMonth() === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' });
+              return [name, fmtAxis(saved(months[i]))];
             },
           },
         },

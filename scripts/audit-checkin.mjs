@@ -347,6 +347,20 @@ test('the target waits for a balance of the new year, and rolls over', () => {
   none.applyBalancesPayload({ ...balances, updatedAt: '2027-02-02T08:00:00Z', peaContributions: [], livretHistory: [] });
   assert.equal(none.yearTarget(), null, 'no balance from before the year');
 });
+test('money moved to the PEA leaves out what a Livret A withdrawal paid for', () => {
+  const p = load('2026-03-30T10:00:00');
+  p.applyBalancesPayload({
+    ...balances, livretA: 4000, updatedAt: '2026-03-30T07:00:00Z', balanceDate: '2026-03-29T18:00:00Z',
+    peaContributions: [
+      { date: '2026-01-28', amount: 40 }, { date: '2026-01-28', amount: 700 },
+      { date: '2026-02-26', amount: 500 }, { date: '2026-03-27', amount: 600 },
+    ],
+    livretDaily: [{ date: '2025-12-20', balance: 5000 }, { date: '2026-01-28', balance: 4300 }, { date: '2026-02-26', balance: 4270 }, { date: '2026-03-05', balance: 4000 }],
+  });
+  assert.equal(p.monthlySavings().map(m => `${m.fresh}/${m.pea}`).join(' '), '40/740 500/500 600/600');
+  const { full, average } = p.savingsSummary('1y', 'fresh');
+  assert.equal(full.length + ' ' + average, '2 270');
+});
 test('check-in covers surplus, memos and the PEA split', () => {
   const p = load('2026-12-24T10:00:00', {
     dashboard_nw_log: JSON.stringify([{ at: +new Date('2026-11-20T00:00:00'), nw: 20000, pea: 11000, livret: 8000 }]),
