@@ -86,7 +86,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Pay cycles start on payday, except December's, which starts on the 26th
 - **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request
 - **Smooth** (net worth history): the averaged balance, and the net worth growth over the selected range as a straight line from its first recorded balance to its last, in euros per month. The total gain is split into money saved (counted as in Saved per month) and the rest: market gains, interest and PEE
-- **Saved per month** (Overview): PEA deposits plus Livret A deposits minus withdrawals, by calendar month, with the average of the full months as a line. Market gains and interest are left out. It needs `livretDaily` in the balances file
+- **Saved per month** (Overview): PEA deposits plus Livret A deposits minus withdrawals, by calendar month, with the average of the full months as a line. Market gains and interest are left out. It needs `livretDaily` in the balances file. It opens on the **PEA** view: what was left at the end of the month and moved to the PEA, without deposits paid from the Livret A the same day
 - **Spend**: income, spent, Food & Groceries per day, budgets, latest movements, by pay cycle
 - A label per data source (green, yellow, red) and a **Fix** button, see [SETUP-REFRESH.md](./SETUP-REFRESH.md)
 - Hide amounts
