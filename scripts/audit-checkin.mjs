@@ -308,7 +308,7 @@ test('during the year the target stays put, and savings and market are measured 
   const withdrawn = inYear('2027-01-20T10:00:00', { pea: 12000, livretA: 7500, movements: [['2027-01-15', 7500]] });
   assert.equal(withdrawn.saved - withdrawn.due.saved, -500);
 });
-test('monthly progress counts savings against the monthly amount', () => {
+test('monthly progress counts PEA deposits only against the monthly amount', () => {
   const p = load('2027-04-10T10:00:00');
   p.applyBalancesPayload({
     ...balances, pea: 14100, livretA: 7900, updatedAt: '2027-04-10T07:00:00Z', balanceDate: '2027-04-10T07:00:00Z',
@@ -318,7 +318,7 @@ test('monthly progress counts savings against the monthly amount', () => {
   });
   const m = p.targetMonths(p.yearTarget());
   assert.equal(m.months.length, 12);
-  assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.total), [750, 1000, -100, 300, null]);
+  assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.total), [750, 1000, 0, 300, null], 'the Livret A withdrawal in March is left out');
   assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.reached), [true, true, false, false, false]);
   assert.deepEqual(Array.from(m.months.slice(0, 5), x => x.share), [1, 1, 0, 0.4, 0]);
   assert.equal(m.over.length, 3, 'the running month is not over');
@@ -326,7 +326,8 @@ test('monthly progress counts savings against the monthly amount', () => {
   assert.match(p.runningMonthBar(p.yearTarget(), m.running), /April:.*€300.*€450.*20 days left/);
 
   const q = load('2026-12-28T10:00:00');
-  q.applyBalancesPayload({ ...balances, livretDaily: [{ date: '2026-10-20', balance: 8000 }, { date: '2026-12-20', balance: 8200 }] });
+  q.applyBalancesPayload({ ...balances, peaContributions: [...balances.peaContributions, { date: '2026-12-22', amount: 200 }],
+    livretDaily: [{ date: '2026-10-20', balance: 8000 }, { date: '2026-12-20', balance: 8200 }] });
   const before = q.targetMonths(q.yearTarget());
   assert.equal(before.running.total, 200, 'the running month shows before the year starts');
   assert(before.months.every(x => x.total === null));
