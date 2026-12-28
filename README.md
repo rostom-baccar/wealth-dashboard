@@ -81,7 +81,7 @@ While locked, the dashboard DOM is **not mounted** — only the unlock screen ex
 - Hard lock + encrypted vault unlock (per-device remember)
 - Live **Refresh** via Apps Script web app (wallet export + Finary balances merge)
 - Net worth, its change over 1 month / 3 months / 1 year, and the split by account
-- **Target** tab, from 2027: last year's final net worth plus 750 a month saved and 10% a year on the PEA (both can be changed in Settings, per browser). It shows how far ahead or behind the plan you are, with savings and market apart. The running month's savings are only late once the month is over. A chart draws net worth against the plan and the target, one bar shows how much of the monthly amount went into the PEA this month (Livret A top-ups are left out), and twelve small bars do the same for each month of the year
+- **Target** tab, from 2027: last year's final net worth plus 750 a month saved and 10% a year on the PEA (both can be changed in Settings, per browser). It shows how far ahead or behind the plan you are, with savings and market apart. The running month's savings are only late once the month is over. A chart draws net worth against the plan and the target, one bar shows how much of the running month's savings is done, and one circle per month shows whether that month reached it
 - Three key figures: expected for the PEA, PEA gain, Livret A buffer. Expected for the PEA is the BoursoBank LDDS balance logged in the Savings profile, shown as it is
 - Pay cycles start on payday, except December's, which starts on the 26th
 - **Overview**: net worth history (from bank statements, then Finary; dashed where nothing was recorded) or projection, PEA holdings, check-in on request

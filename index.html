@@ -156,12 +156,17 @@ body:not(.locked) #unlock-overlay{display:none!important}
 .target-month .kpi-sub strong{font-weight:600;color:var(--text)}
 .fill.reached{background:var(--ok)}
 
-/* The twelve months of the target */
-.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:12px}
-.month{padding:11px 12px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--muted)}
-.month.running{border-color:var(--brass)}
-.month .track{margin:9px 0 7px}
-.month strong{font-weight:600;color:var(--text);white-space:nowrap}
+/* One circle per month, filled by what was saved */
+.rings{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px 8px;margin-bottom:16px;text-align:center;font-size:13px;color:var(--muted)}
+.ring{width:100%;max-width:72px;display:block;margin:0 auto 6px;--tone:var(--bad)}
+.ring.half{--tone:var(--warn)}
+.ring.running{--tone:var(--livret)}
+.ring.reached{--tone:var(--ok)}
+.ring circle{fill:none;stroke-width:6;stroke-linecap:round;stroke:var(--tone);transform:rotate(-90deg);transform-origin:center}
+.ring .ring-base{stroke:rgba(222,228,240,.12)}
+.ring .ring-lap{stroke:var(--text);stroke-width:2.5}
+.ring text{font:600 14px var(--font);fill:var(--text);text-anchor:middle;dominant-baseline:central}
+.rings strong{display:block;font-weight:600;color:var(--text);white-space:nowrap}
 
 /* Key figures: one panel, ruled into cells */
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
@@ -264,6 +269,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
 @media (max-width:860px){
   .hero{grid-template-columns:minmax(0,1fr);padding:32px 0}
   .two-col,.two-col.even,.target{grid-template-columns:minmax(0,1fr)}
+  .rings{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
 @media (max-width:560px){
   .status-item{flex-direction:column;align-items:flex-start}
@@ -272,7 +278,7 @@ body.anon .blur-val,body.anon #ai-body,body.anon .track,body.anon .hero-mix-bar,
   .top-actions .btn .btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .top-actions{gap:0}
   .target{padding:16px 14px 18px}
-  .months{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .rings{grid-template-columns:repeat(4,minmax(0,1fr))}
   .kpi{padding:14px 14px 16px}.kpi-val{font-size:25px}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .kpis .kpi:last-child{grid-column:1/-1}
@@ -1120,24 +1126,26 @@ function yearTarget() {
 }
 
 /**
- * Money put into the PEA per month against the monthly amount of the target: what was left of the budget that month.
- * Livret A movements are left out here, but they do count in the year's savings. Gives the running month, and the twelve months of the
- * target's year (`total` is null for the ones to come). Null when the Livret A movements are not loaded.
- * Before the year starts, the running month is not one of the twelve.
+ * Money saved per month against the monthly amount of the target: the running month, and the twelve months of its
+ * year (`total` is null where nothing is recorded). Null when the Livret A movements are not loaded.
+ * `share` is 1 when the month reaches the amount, and can go above. So until the target's year starts, these are
+ * the months of the year before it.
  */
 function targetMonths(t) {
   const all = monthlySavings();
   if (!all.length) return null;
   const progress = m => ({
-    at: m.at, total: m.pea, running: m.partial, reached: Math.round(m.pea) >= Math.round(t.monthly),
-    share: t.monthly > 0 ? Math.max(0, Math.min(1, m.pea / t.monthly)) : 1,
+    at: m.at, total: m.total, running: m.partial, reached: Math.round(m.total) >= Math.round(t.monthly),
+    share: t.monthly > 0 ? Math.max(0, m.total / t.monthly) : +(m.total >= 0),
   });
-  const months = t.path.slice(1).map((_, i) => {
-    const at = +new Date(t.year, i, 1);
+  const running = progress(all[all.length - 1]);
+  const year = new Date(running.at).getFullYear();
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const at = +new Date(year, i, 1);
     const found = all.find(m => m.at === at);
     return found ? progress(found) : { at, total: null, running: false, reached: false, share: 0 };
   });
-  return { running: progress(all[all.length - 1]), months, over: months.filter(m => m.total != null && !m.running) };
+  return { running, year, months, over: months.filter(m => m.total != null && !m.running) };
 }
 
 /** PEA gain as Finary shows it: holdings against what their shares cost. Cash is left out. */
@@ -1719,7 +1727,7 @@ function renderTarget() {
     const line = (label, value, due) => row([label, signed(value), signed(due), signed(value - due)]);
     table = '<thead><tr><th></th><th>So far</th><th>Plan</th><th>Gap</th></tr></thead><tbody>' +
       (t.saved == null ? line('Total', t.nw - t.startNw, t.due.saved + t.due.growth)
-        : line('Saved, PEA and Livret A', t.saved, t.due.saved) + line('Market and interest', t.growth, t.due.growth)) + '</tbody>';
+        : line('Saved', t.saved, t.due.saved) + line('Market and interest', t.growth, t.due.growth)) + '</tbody>';
     note = t.saved == null ? 'Press Refresh to see savings and market apart.'
       : `Plan: ${fmt(t.monthly)} a month and ${t.rate}% a year on the PEA. This month’s savings only count as late once the month is over.`;
   }
@@ -1729,11 +1737,7 @@ function renderTarget() {
     `<div><p class="target-status ${tone}">${status}</p><table class="holdings">${table}</table><p class="note">${note}</p></div>`;
 }
 
-function progressTrack(m) {
-  return `<div class="track"><div class="fill${m.reached ? ' reached' : ''}" style="width:${m.share * 100}%"></div></div>`;
-}
-
-/** How much of this month's PEA deposit is done. */
+/** How much of this month's savings is done. */
 function runningMonthBar(t, m) {
   const month = new Date(m.at);
   const today = new Date();
@@ -1743,23 +1747,33 @@ function runningMonthBar(t, m) {
   const left = t.monthly - m.total;
   const note = m.reached ? (left < -0.5 ? `Done, ${blur(fmt(-left))} more than planned` : 'Done')
     : `${blur(fmt(left))} to go` + (!current ? '' : days ? `, ${plural(days, 'day')} left` : ', last day');
-  return `<div class="target-month"><div class="kpi-sub"><strong>${name}:</strong> ${blur(fmtSigned(m.total))} of ${fmt(t.monthly)} put into your PEA</div>` +
-    `${progressTrack(m)}<p class="note">${note}.${m.at < +t.from ? ` This month does not count toward ${t.year}.` : ''}</p></div>`;
+  return `<div class="target-month"><div class="kpi-sub"><strong>${name}:</strong> ${blur(fmtSigned(m.total))} of ${fmt(t.monthly)} saved</div>` +
+    `<div class="track"><div class="fill${m.reached ? ' reached' : ''}" style="width:${Math.min(1, m.share) * 100}%"></div></div><p class="note">${note}.${m.at < +t.from ? ` This month does not count toward ${t.year}.` : ''}</p></div>`;
 }
 
-/** One small bar per month of the target's year. */
+/** A circle that closes at 100%. What was saved beyond that starts a thin second lap. */
+function progressRing(m) {
+  const arc = (name, share) => (share > 0 ? `<circle class="${name}" cx="32" cy="32" r="27" pathLength="100" stroke-dasharray="${share * 100} 100"/>` : '');
+  const tone = m.reached ? 'reached' : m.running ? 'running' : m.share >= 0.5 ? 'half' : '';
+  return `<svg class="ring blur-val ${tone}" viewBox="0 0 64 64" aria-hidden="true"><circle class="ring-base" cx="32" cy="32" r="27"/>` +
+    arc('ring-arc', Math.min(1, m.share)) + arc('ring-lap', Math.min(1, m.share - 1)) +
+    (m.total == null ? '' : `<text x="32" y="32">${Math.floor(m.share * 100 + 0.01)}%</text>`) + '</svg>';
+}
+
+/** One circle per month of the year. */
 function renderTargetMonths(t, progress) {
   const el = document.getElementById('target-months');
   el.hidden = !progress;
   if (!progress) return;
-  const { months, over } = progress;
+  const { months, over, year } = progress;
   const head = over.length ? `<p class="savings-head"><span class="figure"><strong>${over.filter(m => m.reached).length} of ${over.length}</strong> ` +
     `${over.length === 1 ? 'month' : 'months'} reached ${fmt(t.monthly)}</span></p>` : '';
-  el.innerHTML = `<div class="section-head"><h2>Put into your PEA in ${t.year}</h2></div>${head}<div class="months">` +
-    months.map(m => `<div class="month${m.running ? ' running' : ''}">${new Date(m.at).toLocaleDateString('en-GB', { month: 'short' })}` +
-      `${progressTrack(m)}${m.total == null ? '—' : `<strong class="blur-val">${fmtSigned(m.total)}</strong>`}</div>`).join('') +
-    `</div><p class="note">Each bar fills up to ${fmt(t.monthly)} and turns green when the month reaches it. ` +
-    'Only PEA deposits count here, not Livret A top-ups or market gains.</p>';
+  el.innerHTML = `<div class="section-head"><h2>Saved each month of ${year}</h2></div>${head}<div class="rings">` +
+    months.map(m => `<div>${progressRing(m)}${new Date(m.at).toLocaleDateString('en-GB', { month: 'short' })}` +
+      `<strong${m.total == null ? '' : ' class="blur-val"'}>${m.total == null ? '—' : fmtSigned(m.total)}</strong></div>`).join('') +
+    `</div><p class="note">Green: reached ${fmt(t.monthly)}, with a thin white second lap for anything above. Yellow: at least half. ` +
+    `Red: less than half. Blue: the month is still running. Counts money added to your PEA and Livret A, minus withdrawals, without market gains.` +
+    `${year < t.year ? ` The ${t.year} circles start in January.` : ''}</p>`;
 }
 
 function renderSpend(txs) {
