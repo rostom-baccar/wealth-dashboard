@@ -721,6 +721,10 @@ function doGet(e) {
     const wantFull = String(params.full || '') === '1';
     const callback = String(params.callback || '').replace(/[^\w.$]/g, '');
 
+    // The dashboard's Refresh button: start a Finary copy, then ask for its date until it changes.
+    if (String(params.sync || '') === '1') return jsonpOrJson_({ ok: true, finarySync: startFinarySync_() }, callback);
+    if (String(params.balances || '') === '1') return jsonpOrJson_({ ok: true, finaryUpdatedAt: finaryUpdatedAt_() }, callback);
+
     if (!readOnly) exportWalletToSheet();
 
     const folder = DriveApp.getFolderById(SQLITE_FOLDER_ID);
@@ -749,6 +753,63 @@ function doGet(e) {
     const callback = String(params.callback || '').replace(/[^\w.$]/g, '');
     return jsonpOrJson_({ ok: false, error: String(err && err.message || err) }, callback);
   }
+}
+
+// ================================================================
+// FINARY SYNC — starts the Claude scheduled task that copies Finary to Drive.
+// Its address and token live in Project Settings → Script properties, never in this file:
+//   FINARY_SYNC_URL, FINARY_SYNC_TOKEN   (steps in SETUP-REFRESH.md)
+// ================================================================
+const SYNC_IN_FLIGHT_SECONDS = 300;
+
+function finaryUpdatedAt_() {
+  const balances = readSiblingJson_(DriveApp.getFolderById(SQLITE_FOLDER_ID), BALANCES_FILE_NAME);
+  return balances && balances.updatedAt || null;
+}
+
+/** Returns { state: 'started' | 'running' | 'not-set-up' | 'failed', before, message? }. `before` is the date of the copy to replace. */
+function startFinarySync_() {
+  const props = PropertiesService.getScriptProperties();
+  const url = String(props.getProperty('FINARY_SYNC_URL') || '').trim();
+  const token = String(props.getProperty('FINARY_SYNC_TOKEN') || '').trim();
+  if (!url || !token) return { state: 'not-set-up' };
+  // The token must never go anywhere else.
+  if (!/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/[\w-]+\/fire$/.test(url)) {
+    return { state: 'failed', message: 'FINARY_SYNC_URL is not the Fire URL of a scheduled task' };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { state: 'failed', message: 'another sync is starting, try again' };
+  try {
+    const current = finaryUpdatedAt_();
+    const cache = CacheService.getScriptCache();
+    // Every start uses Claude usage, so join a sync that has not delivered yet.
+    const pending = JSON.parse(cache.get('finary-sync') || 'null');
+    if (pending && pending.before === current) return { state: 'running', before: current };
+
+    const res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + token, 'anthropic-version': '2026-10-21' },
+      payload: '{}',
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+    const code = res.getResponseCode();
+    if (code !== 200) {
+      const why = { 400: 'the scheduled task is paused', 401: 'the token is wrong or was replaced', 404: 'the scheduled task no longer exists', 429: 'too many syncs this hour' };
+      return { state: 'failed', message: why[code] || 'Claude answered with error ' + code };
+    }
+    cache.put('finary-sync', JSON.stringify({ before: current }), SYNC_IN_FLIGHT_SECONDS);
+    return { state: 'started', before: current };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Run this once in the editor after adding the two properties: it asks for permission and starts a real sync. */
+function testFinarySync() {
+  Logger.log(JSON.stringify(startFinarySync_()));
 }
 
 function jsonpOrJson_(obj, callback) {

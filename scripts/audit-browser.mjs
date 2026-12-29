@@ -180,6 +180,54 @@ test('Remember this device survives a reload, and Lock forgets it', DESKTOP, asy
   assert.equal(await page.evaluate(() => localStorage.getItem('dashboard_vault_pass')), null);
 });
 
+for (const [name, reply, label] of [
+  ['loads the new Finary copy once it lands', { state: 'started', before: 'old' }, /ago|just now/],
+  ['says when the copy could not start', { state: 'failed', message: 'the token is wrong or was replaced' }, /not updated/],
+  ['still works with an Apps Script that cannot sync', undefined, /ago|just now/],
+]) {
+  test(`Refresh ${name}`, DESKTOP, async page => {
+    await unlock(page);
+    await page.locator('#app-shell').waitFor();
+    await page.evaluate(({ reply, snapshot }) => {
+      let polls = 0;
+      window.fullLoads = 0;
+      getExportWebAppUrl = () => 'https://made-up.invalid/exec';
+      const instant = setTimeout;
+      window.setTimeout = (fn, ms) => instant(fn, Math.min(ms, 50));
+      jsonpRequest = async url => {
+        if (url.includes('sync=1')) return { ok: true, finarySync: reply };
+        if (url.includes('balances=1')) return { ok: true, finaryUpdatedAt: ++polls > 2 ? 'new' : 'old' };
+        fullLoads++;
+        const pea = polls > 2 ? 18000 : snapshot.balances.pea;
+        return { ...snapshot, balances: { ...snapshot.balances, pea, updatedAt: new Date().toISOString() } };
+      };
+    }, { reply, snapshot });
+    await page.locator('#refresh-btn').click();
+    await page.waitForFunction(() => finarySync.state !== 'running' && live.state === 'ok');
+    assert.match(await page.locator('[data-source=finary]').textContent(), label);
+    const [loads, pea] = await page.evaluate(() => [fullLoads, STATE.pea]);
+    assert.deepEqual([loads, pea === 18000], reply?.state === 'started' ? [2, true] : [1, false]);
+  });
+}
+
+test('Coming back to an open page reloads old data, but not recent data', DESKTOP, async page => {
+  await unlock(page);
+  await page.locator('#app-shell').waitFor();
+  const calls = await page.evaluate(() => {
+    let n = 0;
+    getExportWebAppUrl = () => 'made-up';
+    refreshAll = () => { n++; };
+    const back = minutes => {
+      live = { state: 'ok', at: Date.now() - minutes * 60000 };
+      n = 0;
+      document.dispatchEvent(new Event('visibilitychange'));
+      return n;
+    };
+    return [back(1), back(20)];
+  });
+  assert.deepEqual(calls, [0, 1]);
+});
+
 await Promise.all(running);
 await browser.close();
 server.close();
